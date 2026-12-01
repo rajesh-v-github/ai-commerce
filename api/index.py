@@ -277,20 +277,43 @@ _SEQUENCE_TABLES = (
 )
 
 
+def _redact_err(exc: Exception) -> str:
+    err_type = type(exc).__name__
+    raw = str(exc).splitlines()[0][:220] if str(exc) else err_type
+    if "@" in raw or "://" in raw or "password" in raw.lower():
+        return f"{err_type}: database error (credentials redacted)"
+    return f"{err_type}: {raw}"
+
+
 def _ensure_schema_columns() -> None:
     Base.metadata.create_all(bind=engine)
-    inspector = inspect(engine)
-    existing_tables = set(inspector.get_table_names())
+    is_pg = engine.dialect.name == "postgresql"
     with engine.begin() as conn:
-        for table_name, cols in _EXPECTED_TABLE_COLUMNS.items():
-            if table_name not in existing_tables:
-                continue
-            present = {col["name"] for col in inspector.get_columns(table_name)}
-            for col_name, col_ddl in cols:
-                if col_name not in present:
+        if is_pg:
+            for table_name, cols in _EXPECTED_TABLE_COLUMNS.items():
+                for col_name, col_ddl in cols:
                     conn.execute(
-                        text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}")
+                        text(
+                            f"ALTER TABLE IF EXISTS {table_name} "
+                            f"ADD COLUMN IF NOT EXISTS {col_name} {col_ddl}"
+                        )
                     )
+        else:
+            conn_inspector = inspect(conn)
+            existing_tables = set(conn_inspector.get_table_names())
+            for table_name, cols in _EXPECTED_TABLE_COLUMNS.items():
+                if table_name not in existing_tables:
+                    continue
+                present = {
+                    col["name"] for col in conn_inspector.get_columns(table_name)
+                }
+                for col_name, col_ddl in cols:
+                    if col_name not in present:
+                        conn.execute(
+                            text(
+                                f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"
+                            )
+                        )
 
 
 def _sync_postgres_sequences() -> None:
@@ -382,6 +405,7 @@ def _bootstrap_and_reconcile_database() -> None:
     try:
         _ensure_schema_columns()
     except Exception as exc:
+        _DEPLOYMENT_DB_STATUS["schema_error"] = _redact_err(exc)
         logger.error("Database schema check failed: %s", exc)
         return
 
@@ -437,6 +461,7 @@ def _bootstrap_and_reconcile_database() -> None:
         db.commit()
     except Exception as exc:
         db.rollback()
+        _DEPLOYMENT_DB_STATUS["bootstrap_error"] = _redact_err(exc)
         logger.error("Database bootstrap/reconcile failed: %s", exc)
     finally:
         db.close()
@@ -452,6 +477,7 @@ _bootstrap_and_reconcile_database()
 
 @app.get("/api/deployment-status", tags=["health"])
 def deployment_status():
+    catalog_summary: dict[str, object] = {}
     db = SessionLocal()
     try:
         orders_total = db.query(Order).count()
@@ -463,6 +489,13 @@ def deployment_status():
             .count()
         )
         products_total = db.query(Product).count()
+        catalog_summary = {
+            "products": products_total,
+            "orders": orders_total,
+            "zero_total_orders": zero_orders,
+        }
+    except Exception as exc:
+        catalog_summary = {"query_error": _redact_err(exc)}
     finally:
         db.close()
 
@@ -470,11 +503,7 @@ def deployment_status():
     return {
         "status": "ok",
         "database": _DEPLOYMENT_DB_STATUS,
-        "catalog": {
-            "products": products_total,
-            "orders": orders_total,
-            "zero_total_orders": zero_orders,
-        },
+        "catalog": catalog_summary,
         "ai": {
             "mode": ai_info.get("mode"),
             "fallback_configured": ai_info.get("fallback_configured"),
