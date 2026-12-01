@@ -179,7 +179,7 @@ function StoreAuthPage({ initialMode = "login" }) {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder={mode === "login" ? "customer1 or support1" : "priya_nair"}
+              placeholder={mode === "login" ? "Enter your email or username" : "priya_nair"}
             />
           </div>
 
