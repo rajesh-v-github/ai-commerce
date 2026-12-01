@@ -1,24 +1,57 @@
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.core.config import settings
 
+_UNSUPPORTED_PG_QUERY_KEYS = {
+    "pgbouncer",
+    "connection_limit",
+    "pool_timeout",
+    "schema",
+}
+
+
+def _normalize_database_url(raw_url: str) -> str:
+    url = (raw_url or "").strip().strip('"').strip("'")
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql+psycopg2://"):
+        url = url.replace("postgresql+psycopg2://", "postgresql+psycopg://", 1)
+
+    if url.startswith("postgresql+psycopg://") and "?" in url:
+        parts = urlsplit(url)
+        filtered_query = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k.lower() not in _UNSUPPORTED_PG_QUERY_KEYS
+        ]
+        url = urlunsplit(
+            (
+                parts.scheme,
+                parts.netloc,
+                parts.path,
+                urlencode(filtered_query),
+                parts.fragment,
+            )
+        )
+    return url
+
 
 def create_database_engine(database_url: str) -> Engine:
-    if database_url.startswith("postgres://"):
-        database_url = database_url.replace(
-            "postgres://", "postgresql+psycopg://", 1
-        )
-    elif database_url.startswith("postgresql://"):
-        database_url = database_url.replace(
-            "postgresql://", "postgresql+psycopg://", 1
-        )
-
-    is_sqlite = database_url.startswith("sqlite")
-    connect_args = {"check_same_thread": False} if is_sqlite else {}
+    normalized_url = _normalize_database_url(database_url)
+    is_sqlite = normalized_url.startswith("sqlite")
+    connect_args = (
+        {"check_same_thread": False}
+        if is_sqlite
+        else {"prepare_threshold": None}
+    )
     return create_engine(
-        database_url,
+        normalized_url,
         connect_args=connect_args,
         pool_pre_ping=not is_sqlite,
     )

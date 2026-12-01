@@ -96,14 +96,49 @@ def get_seeded_order_count(db):
 
 
 def populate_missing_demo_order_items(db, rng):
+    from sqlalchemy import or_
+
+    repaired_existing = 0
+    zero_total_orders = (
+        db.query(Order)
+        .filter(
+            or_(Order.total_amount.is_(None), Order.total_amount <= Decimal("0.00"))
+        )
+        .all()
+    )
+    for order in zero_total_orders:
+        if order.items:
+            recomputed = sum(
+                (
+                    Decimal(str(it.unit_price or 0)) * int(it.quantity or 0)
+                    for it in order.items
+                ),
+                Decimal("0.00"),
+            )
+            if recomputed > Decimal("0.00"):
+                shipping = Decimal(str(order.shipping_amount or 0))
+                order.subtotal_amount = recomputed
+                order.total_amount = recomputed + shipping
+                order.tax_amount = (
+                    recomputed * Decimal("0.18") / Decimal("1.18")
+                ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                repaired_existing += 1
+
     demo_orders = (
         db.query(Order)
-        .filter(Order.idempotency_key.like("seed-demo-order-%"))
+        .filter(
+            or_(
+                Order.idempotency_key.like("seed-demo-order-%"),
+                Order.idempotency_key.like("seed-ORD-%"),
+            )
+        )
         .all()
     )
     orders_without_items = [order for order in demo_orders if not order.items]
     if not orders_without_items:
-        return 0
+        if repaired_existing:
+            db.flush()
+        return repaired_existing
 
     products = (
         db.query(Product)
@@ -182,11 +217,12 @@ def populate_missing_demo_order_items(db, rng):
                 )
             )
 
+    db.flush()
     print(
         f"Added product items to {len(orders_without_items)} seeded orders "
         "and recalculated their totals."
     )
-    return len(orders_without_items)
+    return len(orders_without_items) + repaired_existing
 
 
 def seed_orders(db, customers, rng):
@@ -198,10 +234,12 @@ def seed_orders(db, customers, rng):
 
     orders_added = 0
     sequence = 1
+    now = datetime.utcnow()
 
     while seeded_count < ORDER_COUNT:
         idempotency_key = f"seed-demo-order-{sequence:03d}"
         order_number = f"ORD-{sequence:03d}"
+        seq_idx = sequence
         sequence += 1
 
         existing_key = (
@@ -216,6 +254,8 @@ def seed_orders(db, customers, rng):
             continue
 
         customer = rng.choice(customers)
+        days_ago = (ORDER_COUNT - seq_idx) % 13
+        created_ts = now - timedelta(days=days_ago, hours=(seq_idx * 3) % 18)
         db.add(
             Order(
                 order_number=order_number,
@@ -224,11 +264,16 @@ def seed_orders(db, customers, rng):
                 total_amount=Decimal("0.00"),
                 status=rng.choice(ORDER_STATUSES),
                 idempotency_key=idempotency_key,
+                created_at=created_ts,
+                updated_at=created_ts,
             )
         )
         seeded_count += 1
         orders_added += 1
 
+    # Critical: SessionLocal uses autoflush=False, so flush newly added orders
+    # before querying them inside populate_missing_demo_order_items.
+    db.flush()
     populate_missing_demo_order_items(db, rng)
     print(f"Added {orders_added} orders; {ORDER_COUNT} seeded orders are present.")
     return orders_added

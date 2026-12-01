@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_HALF_UP
 import os
 from pathlib import Path
 import random
@@ -9,20 +10,34 @@ BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+
+def _clean_env(key: str) -> str:
+    return os.environ.get(key, "").strip().strip('"').strip("'")
+
+
 # Configure serverless-safe defaults on Vercel before importing app settings/engine
 if os.environ.get("VERCEL"):
     cloud_pg_url = (
-        os.environ.get("DATABASE_URL", "").strip()
-        or os.environ.get("POSTGRES_URL", "").strip()
-        or os.environ.get("POSTGRES_PRISMA_URL", "").strip()
-        or os.environ.get("NEON_DATABASE_URL", "").strip()
+        _clean_env("DATABASE_URL")
+        or _clean_env("POSTGRES_URL")
+        or _clean_env("POSTGRES_PRISMA_URL")
+        or _clean_env("NEON_DATABASE_URL")
     )
     if not cloud_pg_url or cloud_pg_url == "sqlite:///./commerce.db":
         os.environ["DATABASE_URL"] = "sqlite:////tmp/commerce.db"
     else:
         os.environ["DATABASE_URL"] = cloud_pg_url
 
-    current_upload_dir = os.environ.get("UPLOAD_DIR", "").strip()
+    jwt_alg = _clean_env("JWT_ALGORITHM").upper()
+    if jwt_alg:
+        os.environ["JWT_ALGORITHM"] = jwt_alg
+
+    for ai_key in ("AI_FALLBACK_BASE_URL", "AI_FALLBACK_API_KEY", "AI_FALLBACK_MODEL"):
+        val = _clean_env(ai_key)
+        if val:
+            os.environ[ai_key] = val
+
+    current_upload_dir = _clean_env("UPLOAD_DIR")
     if not current_upload_dir or current_upload_dir.startswith("."):
         os.environ["UPLOAD_DIR"] = "/tmp/uploads"
 
@@ -31,11 +46,14 @@ if os.environ.get("VERCEL"):
         "soranogear-vercel-fallback-secret-override-in-project-env",
     )
 
+from sqlalchemy import inspect, or_, text  # noqa: E402
+
+from app.core.logging import get_logger  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.database.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.cart_item import CartItem  # noqa: F401,E402
-from app.models.order import Order, OrderItem  # noqa: F401,E402
+from app.models.order import Order, OrderItem  # noqa: E402
 from app.models.order_status_history import OrderStatusHistory  # noqa: F401,E402
 from app.models.product import Product  # noqa: E402
 from app.models.ticket import Ticket  # noqa: F401,E402
@@ -49,10 +67,12 @@ from seed_orders_and_tickets import (  # noqa: E402
     seed_tickets,
 )
 
+logger = get_logger("ai_commerce.vercel_bootstrap")
+
 _DEMO_PRODUCTS = [
     {"name": "Wireless Earbuds", "description": "Bluetooth earbuds with noise cancellation", "category": "Audio", "price": 2499, "stock": 40},
     {"name": "Bluetooth Speaker", "description": "Portable bluetooth speaker", "category": "Audio", "price": 2999, "stock": 20},
-    {"name": "Gaming Mouse", "description": "RGB gaming mouse", "category": "Gaming Accessories", "price": 1499, "stock": 50},
+    {"name": "Gaming Mouse", "description": "RGB gaming mouse", "category":"Gaming Accessories", "price": 1499, "stock": 50},
     {"name": "Mechanical Keyboard", "description": "Gaming mechanical keyboard", "category": "Gaming Accessories", "price": 3499, "stock": 30},
     {"name": "Laptop Backpack", "description": "Business laptop backpack", "category": "Laptop Bags & Cases", "price": 1999, "stock": 25},
     {"name": "USB-C Hub", "description": "7-in-1 USB-C Hub", "category": "Computer Accessories", "price": 2499, "stock": 15},
@@ -67,13 +87,169 @@ _DEMO_PRODUCTS = [
     {"name": "Monitor 24", "description": "24 inch IPS monitor", "category": "Monitors & Displays", "price": 9999, "stock": 5},
 ]
 
+_EXPECTED_TABLE_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "users": [
+        ("full_name", "VARCHAR"),
+        ("email", "VARCHAR"),
+        ("phone", "VARCHAR"),
+        ("shipping_address", "TEXT"),
+        ("billing_address", "TEXT"),
+        ("is_active", "BOOLEAN DEFAULT TRUE"),
+        ("created_at", "TIMESTAMP"),
+    ],
+    "products": [
+        ("brand", "VARCHAR"),
+        ("sku", "VARCHAR"),
+        ("image_url", "VARCHAR"),
+        ("low_stock_threshold", "INTEGER DEFAULT 10"),
+        ("is_active", "BOOLEAN DEFAULT TRUE"),
+        ("specifications", "TEXT"),
+        ("target_audience", "VARCHAR"),
+        ("created_at", "TIMESTAMP"),
+        ("updated_at", "TIMESTAMP"),
+    ],
+    "orders": [
+        ("subtotal_amount", "NUMERIC(10, 2)"),
+        ("shipping_amount", "NUMERIC(10, 2) DEFAULT 0"),
+        ("tax_amount", "NUMERIC(10, 2) DEFAULT 0"),
+        ("payment_method", "VARCHAR"),
+        ("payment_status", "VARCHAR DEFAULT 'PAID'"),
+        ("payment_reference", "VARCHAR"),
+        ("shipping_full_name", "VARCHAR"),
+        ("shipping_email", "VARCHAR"),
+        ("shipping_phone", "VARCHAR"),
+        ("shipping_address", "TEXT"),
+        ("billing_address", "TEXT"),
+        ("notes", "TEXT"),
+        ("created_at", "TIMESTAMP"),
+        ("updated_at", "TIMESTAMP"),
+    ],
+    "tickets": [
+        ("ticket_number", "VARCHAR"),
+    ],
+}
 
-def _bootstrap_serverless_sqlite_if_needed() -> None:
-    db_url = os.environ.get("DATABASE_URL", "")
-    if not db_url.startswith("sqlite"):
+_SEQUENCE_TABLES = (
+    "users",
+    "products",
+    "orders",
+    "order_items",
+    "order_status_history",
+    "cart_items",
+    "tickets",
+    "ticket_messages",
+    "ticket_status_history",
+)
+
+
+def _ensure_schema_columns() -> None:
+    Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table_name, cols in _EXPECTED_TABLE_COLUMNS.items():
+            if table_name not in existing_tables:
+                continue
+            present = {col["name"] for col in inspector.get_columns(table_name)}
+            for col_name, col_ddl in cols:
+                if col_name not in present:
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}")
+                    )
+
+
+def _sync_postgres_sequences() -> None:
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as conn:
+        for tbl in _SEQUENCE_TABLES:
+            conn.execute(
+                text(
+                    f"""
+                    SELECT setval(
+                        pg_get_serial_sequence('{tbl}', 'id'),
+                        COALESCE((SELECT MAX(id) FROM {tbl}), 1),
+                        (SELECT MAX(id) FROM {tbl}) IS NOT NULL
+                    )
+                    """
+                )
+            )
+
+
+def _repair_zero_total_orders(db) -> None:
+    rng = random.Random(42)
+    populate_missing_demo_order_items(db, rng)
+
+    still_zero = (
+        db.query(Order)
+        .filter(
+            or_(Order.total_amount.is_(None), Order.total_amount <= Decimal("0.00"))
+        )
+        .all()
+    )
+    if not still_zero:
         return
 
-    Base.metadata.create_all(bind=engine)
+    products = (
+        db.query(Product)
+        .filter(Product.price.isnot(None))
+        .order_by(Product.id.asc())
+        .all()
+    )
+    for order in still_zero:
+        if order.items:
+            subtotal = sum(
+                (
+                    Decimal(str(it.unit_price or 0)) * int(it.quantity or 0)
+                    for it in order.items
+                ),
+                Decimal("0.00"),
+            )
+            shipping = Decimal(str(order.shipping_amount or 0))
+            order.subtotal_amount = subtotal
+            order.total_amount = subtotal + shipping
+            order.tax_amount = (
+                subtotal * Decimal("0.18") / Decimal("1.18")
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        elif products:
+            det_rng = random.Random(1000 + int(order.id or 0))
+            picked = det_rng.sample(products, k=min(len(products), det_rng.randint(1, 3)))
+            subtotal = Decimal("0.00")
+            for prod in picked:
+                qty = det_rng.randint(1, 2)
+                unit_price = Decimal(str(prod.price))
+                db.add(
+                    OrderItem(
+                        order=order,
+                        product_id=prod.id,
+                        product_name=prod.name,
+                        quantity=qty,
+                        unit_price=unit_price,
+                    )
+                )
+                subtotal += unit_price * qty
+            order.subtotal_amount = subtotal
+            order.shipping_amount = Decimal("0.00")
+            order.total_amount = subtotal
+            order.tax_amount = (
+                subtotal * Decimal("0.18") / Decimal("1.18")
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            order.payment_method = order.payment_method or "MOCK_CARD"
+            order.payment_status = (
+                "REFUNDED"
+                if (order.status or "").upper() == "CANCELLED"
+                else "PAID"
+            )
+    db.flush()
+
+
+def _bootstrap_and_reconcile_database() -> None:
+    try:
+        _ensure_schema_columns()
+    except Exception as exc:
+        logger.error("Database schema check failed: %s", exc)
+        return
+
     db = SessionLocal()
     try:
         if db.query(User).count() == 0:
@@ -105,7 +281,8 @@ def _bootstrap_serverless_sqlite_if_needed() -> None:
             for item in _DEMO_PRODUCTS:
                 db.add(Product(**item))
             db.commit()
-            ProductService.ensure_catalog_defaults(db)
+
+        ProductService.ensure_catalog_defaults(db)
 
         if db.query(Order).count() == 0:
             rng = random.Random(42)
@@ -118,13 +295,21 @@ def _bootstrap_serverless_sqlite_if_needed() -> None:
             support_user = db.query(User).filter(User.role == "support").first()
             if customers and support_user:
                 seed_orders(db, customers, rng)
-                populate_missing_demo_order_items(db, rng)
                 seed_tickets(db, customers, support_user, rng)
                 db.commit()
-    except Exception:
+
+        _repair_zero_total_orders(db)
+        db.commit()
+    except Exception as exc:
         db.rollback()
+        logger.error("Database bootstrap/reconcile failed: %s", exc)
     finally:
         db.close()
 
+    try:
+        _sync_postgres_sequences()
+    except Exception as exc:
+        logger.warning("PostgreSQL sequence sync skipped: %s", exc)
 
-_bootstrap_serverless_sqlite_if_needed()
+
+_bootstrap_and_reconcile_database()
