@@ -1,3 +1,6 @@
+import os
+
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -5,8 +8,11 @@ class Settings(BaseSettings):
     APP_NAME: str = "SoranoGear Commerce & Support"
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRE_MINUTES: int = 60
+    JWT_EXPIRE_MINUTES: int = 120
     DATABASE_URL: str = "sqlite:///./commerce.db"
+    DATABASE_URL_UNPOOLED: str = ""
+    NEON_DATABASE_URL: str = ""
+    POSTGRES_URL: str = ""
     CORS_ORIGINS: str = (
         "http://localhost:5174,http://127.0.0.1:5174,"
         "http://localhost:5714,http://127.0.0.1:5714"
@@ -25,6 +31,17 @@ class Settings(BaseSettings):
         env_file=".env",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def _resolve_neon_database_url(self) -> "Settings":
+        explicit_db = os.environ.get("DATABASE_URL", "").strip()
+        if not explicit_db:
+            neon_candidate = (
+                self.NEON_DATABASE_URL.strip() or self.POSTGRES_URL.strip()
+            )
+            if neon_candidate:
+                self.DATABASE_URL = neon_candidate
+        return self
 
 
 settings = Settings()
