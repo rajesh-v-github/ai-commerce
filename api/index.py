@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import random
 import sys
+from urllib.parse import urlsplit
 
 # Make `backend/app` importable inside Vercel's Python serverless runtime
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -15,22 +16,65 @@ def _clean_env(key: str) -> str:
     return os.environ.get(key, "").strip().strip('"').strip("'")
 
 
+_DEPLOYMENT_DB_STATUS: dict[str, object] = {
+    "active_backend": "default",
+    "configured_target": "default",
+    "fallback_active": False,
+    "fallback_reason": None,
+}
+
+
+def _probe_cloud_database_url(raw_url: str) -> tuple[bool, str, str | None]:
+    """Validate whether a configured DATABASE_URL is reachable from Vercel serverless."""
+    from sqlalchemy import create_engine, text
+    from app.database.db import _normalize_database_url  # deferred until sys.path set
+
+    normalized = _normalize_database_url(raw_url)
+    if not normalized or normalized == "sqlite:///./commerce.db":
+        return False, "none", "No external cloud DATABASE_URL configured."
+
+    if normalized.startswith("sqlite"):
+        return True, "sqlite", None
+
+    parsed = urlsplit(normalized)
+    hostname = (parsed.hostname or "").lower()
+    if hostname in {"localhost", "127.0.0.1", "0.0.0.0", "::1"}:
+        return (
+            False,
+            "localhost_postgres",
+            "Configured DATABASE_URL points to localhost/127.0.0.1, which runs on your local machine and is not reachable from Vercel cloud servers.",
+        )
+
+    probe_engine = None
+    try:
+        probe_engine = create_engine(
+            normalized,
+            connect_args={"prepare_threshold": None, "connect_timeout": 4},
+            pool_pre_ping=True,
+        )
+        with probe_engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True, "remote_postgres", None
+    except Exception as exc:
+        err_type = type(exc).__name__
+        msg = str(exc).splitlines()[0][:180] if str(exc) else err_type
+        # Redact any accidental URL/credential echo from driver error strings
+        if "@" in msg or "://" in msg or "password" in msg.lower():
+            msg = f"{err_type}: Unable to establish connection to remote PostgreSQL host."
+        return False, "remote_postgres", msg
+    finally:
+        if probe_engine is not None:
+            probe_engine.dispose()
+
+
 # Configure serverless-safe defaults on Vercel before importing app settings/engine
 if os.environ.get("VERCEL"):
-    cloud_pg_url = (
-        _clean_env("DATABASE_URL")
-        or _clean_env("POSTGRES_URL")
-        or _clean_env("POSTGRES_PRISMA_URL")
-        or _clean_env("NEON_DATABASE_URL")
-    )
-    if not cloud_pg_url or cloud_pg_url == "sqlite:///./commerce.db":
-        os.environ["DATABASE_URL"] = "sqlite:////tmp/commerce.db"
-    else:
-        os.environ["DATABASE_URL"] = cloud_pg_url
-
     jwt_alg = _clean_env("JWT_ALGORITHM").upper()
-    if jwt_alg:
+    if jwt_alg in {"HS256", "HS384", "HS512"}:
         os.environ["JWT_ALGORITHM"] = jwt_alg
+    else:
+        # Guard against invalid or typoed JWT_ALGORITHM values in env vars
+        os.environ["JWT_ALGORITHM"] = "HS256"
 
     for ai_key in ("AI_FALLBACK_BASE_URL", "AI_FALLBACK_API_KEY", "AI_FALLBACK_MODEL"):
         val = _clean_env(ai_key)
@@ -46,6 +90,48 @@ if os.environ.get("VERCEL"):
         "soranogear-vercel-fallback-secret-override-in-project-env",
     )
 
+    candidate_db_url = (
+        _clean_env("DATABASE_URL")
+        or _clean_env("POSTGRES_URL")
+        or _clean_env("POSTGRES_PRISMA_URL")
+        or _clean_env("NEON_DATABASE_URL")
+    )
+    if not candidate_db_url or candidate_db_url == "sqlite:///./commerce.db":
+        os.environ["DATABASE_URL"] = "sqlite:////tmp/commerce.db"
+        _DEPLOYMENT_DB_STATUS.update(
+            {
+                "active_backend": "sqlite_serverless",
+                "configured_target": "none",
+                "fallback_active": False,
+                "fallback_reason": None,
+            }
+        )
+    else:
+        # Ensure JWT_SECRET_KEY exists before importing helper from app.database.db
+        ok, target_kind, reason = _probe_cloud_database_url(candidate_db_url)
+        if ok:
+            os.environ["DATABASE_URL"] = candidate_db_url
+            _DEPLOYMENT_DB_STATUS.update(
+                {
+                    "active_backend": "postgresql"
+                    if target_kind == "remote_postgres"
+                    else target_kind,
+                    "configured_target": target_kind,
+                    "fallback_active": False,
+                    "fallback_reason": None,
+                }
+            )
+        else:
+            os.environ["DATABASE_URL"] = "sqlite:////tmp/commerce.db"
+            _DEPLOYMENT_DB_STATUS.update(
+                {
+                    "active_backend": "sqlite_serverless_fallback",
+                    "configured_target": target_kind,
+                    "fallback_active": True,
+                    "fallback_reason": reason,
+                }
+            )
+
 from sqlalchemy import inspect, or_, text  # noqa: E402
 
 from app.core.logging import get_logger  # noqa: E402
@@ -60,6 +146,7 @@ from app.models.ticket import Ticket  # noqa: F401,E402
 from app.models.ticket_message import TicketMessage  # noqa: F401,E402
 from app.models.ticket_status_history import TicketStatusHistory  # noqa: F401,E402
 from app.models.user import User  # noqa: E402
+from app.services.ollama_service import check_ai_service_status  # noqa: E402
 from app.services.product_service import ProductService  # noqa: E402
 from seed_orders_and_tickets import (  # noqa: E402
     populate_missing_demo_order_items,
@@ -72,7 +159,7 @@ logger = get_logger("ai_commerce.vercel_bootstrap")
 _DEMO_PRODUCTS = [
     {"name": "Wireless Earbuds", "description": "Bluetooth earbuds with noise cancellation", "category": "Audio", "price": 2499, "stock": 40},
     {"name": "Bluetooth Speaker", "description": "Portable bluetooth speaker", "category": "Audio", "price": 2999, "stock": 20},
-    {"name": "Gaming Mouse", "description": "RGB gaming mouse", "category":"Gaming Accessories", "price": 1499, "stock": 50},
+    {"name": "Gaming Mouse", "description": "RGB gaming mouse", "category": "Gaming Accessories", "price": 1499, "stock": 50},
     {"name": "Mechanical Keyboard", "description": "Gaming mechanical keyboard", "category": "Gaming Accessories", "price": 3499, "stock": 30},
     {"name": "Laptop Backpack", "description": "Business laptop backpack", "category": "Laptop Bags & Cases", "price": 1999, "stock": 25},
     {"name": "USB-C Hub", "description": "7-in-1 USB-C Hub", "category": "Computer Accessories", "price": 2499, "stock": 15},
@@ -313,3 +400,36 @@ def _bootstrap_and_reconcile_database() -> None:
 
 
 _bootstrap_and_reconcile_database()
+
+
+@app.get("/api/deployment-status", tags=["health"])
+def deployment_status():
+    db = SessionLocal()
+    try:
+        orders_total = db.query(Order).count()
+        zero_orders = (
+            db.query(Order)
+            .filter(
+                or_(Order.total_amount.is_(None), Order.total_amount <= Decimal("0.00"))
+            )
+            .count()
+        )
+        products_total = db.query(Product).count()
+    finally:
+        db.close()
+
+    ai_info = check_ai_service_status()
+    return {
+        "status": "ok",
+        "database": _DEPLOYMENT_DB_STATUS,
+        "catalog": {
+            "products": products_total,
+            "orders": orders_total,
+            "zero_total_orders": zero_orders,
+        },
+        "ai": {
+            "mode": ai_info.get("mode"),
+            "fallback_configured": ai_info.get("fallback_configured"),
+            "fallback_model": ai_info.get("fallback_model"),
+        },
+    }
