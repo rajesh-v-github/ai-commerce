@@ -51,10 +51,10 @@ No database files, `.env` secrets, or credentials are committed to the repositor
 - **Support Copilot Product Lookup & Recommendations (`backend/app/agents/tools.py`):**
   - Improved pre-filtering, category/device-type disambiguation, exclusion rules (e.g., separating wireless audio from wireless mice/keyboards, and gaming laptops from gaming accessories), budget parsing (`under ₹X`), Ollama prompt grounding, post-LLM response validation, and deterministic catalog fallbacks when Ollama is offline.
   - Added graceful offline fallbacks for Support Copilot Order Lookup and Ticket Summary when local Ollama is unavailable.
-- **Database Migration, Seeding & Executive Provisioning:**
-  - Added non-destructive cross-dialect Alembic revision `8f3c91a4b201_ecommerce_storefront_and_admin_extensions.py` supporting both SQLite and PostgreSQL.
+- **Database Migration, Cloud Bootstrap & Executive Provisioning:**
+  - Added non-destructive cross-dialect Alembic revision `8f3c91a4b201_ecommerce_storefront_and_admin_extensions.py` supporting both SQLite and Neon Serverless PostgreSQL.
   - Added `backend/provision_executive.py` CLI to create or promote `support` executive accounts securely without public registration endpoints.
-  - Enhanced `backend/seed_orders_and_tickets.py` to populate realistic `OrderItem` line items for demo orders missing items.
+  - Consolidated initial catalog, accounts, non-zero historical orders, and support tickets into `backend/app/database/bootstrap_dataset.py` and `backend/sql/neon_cloud_migration.sql`.
 - **Proxy & Embedded Browser Auth Resilience (`apiClient.js`, `authStorage.js`, `dependencies.py`):**
   - Added `X-Auth-Token` header support alongside standard `Authorization: Bearer` tokens and safe in-memory fallback when browser `localStorage` is restricted.
 
