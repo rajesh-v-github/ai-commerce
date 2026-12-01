@@ -1,3 +1,4 @@
+import os
 import re
 import textwrap
 import time
@@ -137,6 +138,16 @@ def _call_fallback_provider(
             },
             json=body,
         )
+        if resp.status_code == 400 and "response_format" in body:
+            retry_body = {k: v for k, v in body.items() if k != "response_format"}
+            resp = http_client.post(
+                endpoint,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json=retry_body,
+            )
         resp.raise_for_status()
         payload = resp.json()
         choices = payload.get("choices") or []
@@ -148,11 +159,26 @@ def _call_fallback_provider(
         return content if use_json else content.strip('"')
 
 
+def _is_unreachable_local_ollama_on_cloud() -> bool:
+    if not os.environ.get("VERCEL"):
+        return False
+    host = (settings.OLLAMA_BASE_URL or "").strip().lower()
+    return (
+        "localhost" in host
+        or "127.0.0.1" in host
+        or "0.0.0.0" in host
+    )
+
+
 def ask_llm(prompt: str) -> str:
     """Primary analytical LLM entry point shared by Support Copilot and Commerce AI features."""
     start = time.time()
     use_json = _wants_json_output(prompt)
     try:
+        if _is_unreachable_local_ollama_on_cloud():
+            raise AIServiceUnavailableError(
+                "Local Ollama is not available inside Vercel serverless runtime."
+            )
         content = _call_ollama(
             prompt,
             system_prompt=SORANOGEAR_ANALYST_SYSTEM_PROMPT,
@@ -408,6 +434,10 @@ Write the product description now:"""
 
     start = time.time()
     try:
+        if _is_unreachable_local_ollama_on_cloud():
+            raise AIServiceUnavailableError(
+                "Local Ollama is not available inside Vercel serverless runtime."
+            )
         raw = _call_ollama(
             prompt,
             system_prompt=SORANOGEAR_COPYWRITER_SYSTEM_PROMPT,
