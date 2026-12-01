@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import random
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 # Make `backend/app` importable inside Vercel's Python serverless runtime
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -11,9 +11,61 @@ BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+_UNSUPPORTED_PG_QUERY_KEYS = {
+    "pgbouncer",
+    "connection_limit",
+    "pool_timeout",
+    "schema",
+}
+
 
 def _clean_env(key: str) -> str:
     return os.environ.get(key, "").strip().strip('"').strip("'")
+
+
+def _standalone_normalize_pg_url(raw_url: str) -> str:
+    """Normalize PostgreSQL URL without importing app.core.config or app.database.db."""
+    url = (raw_url or "").strip().strip('"').strip("'")
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql+psycopg2://"):
+        url = url.replace("postgresql+psycopg2://", "postgresql+psycopg://", 1)
+
+    if url.startswith("postgresql+psycopg://"):
+        scheme, remainder = url.split("://", 1)
+        slash_idx = remainder.find("/")
+        q_idx = remainder.find("?")
+        cut_candidates = [idx for idx in (slash_idx, q_idx) if idx != -1]
+        cut_idx = min(cut_candidates) if cut_candidates else len(remainder)
+        authority = remainder[:cut_idx]
+        rest = remainder[cut_idx:]
+        if authority.count("@") > 1:
+            userinfo, hostport = authority.rsplit("@", 1)
+            if ":" in userinfo:
+                username, password = userinfo.split(":", 1)
+                encoded_pwd = quote(unquote(password), safe="")
+                authority = f"{username}:{encoded_pwd}@{hostport}"
+        url = f"{scheme}://{authority}{rest}"
+
+        if "?" in url:
+            parts = urlsplit(url)
+            filtered_query = [
+                (k, v)
+                for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                if k.lower() not in _UNSUPPORTED_PG_QUERY_KEYS
+            ]
+            url = urlunsplit(
+                (
+                    parts.scheme,
+                    parts.netloc,
+                    parts.path,
+                    urlencode(filtered_query),
+                    parts.fragment,
+                )
+            )
+    return url
 
 
 _DEPLOYMENT_DB_STATUS: dict[str, object] = {
@@ -25,11 +77,10 @@ _DEPLOYMENT_DB_STATUS: dict[str, object] = {
 
 
 def _probe_cloud_database_url(raw_url: str) -> tuple[bool, str, str | None]:
-    """Validate whether a configured DATABASE_URL is reachable from Vercel serverless."""
+    """Validate whether a configured DATABASE_URL is reachable BEFORE importing app modules."""
     from sqlalchemy import create_engine, text
-    from app.database.db import _normalize_database_url  # deferred until sys.path set
 
-    normalized = _normalize_database_url(raw_url)
+    normalized = _standalone_normalize_pg_url(raw_url)
     if not normalized or normalized == "sqlite:///./commerce.db":
         return False, "none", "No external cloud DATABASE_URL configured."
 
@@ -42,7 +93,7 @@ def _probe_cloud_database_url(raw_url: str) -> tuple[bool, str, str | None]:
         return (
             False,
             "localhost_postgres",
-            "Configured DATABASE_URL points to localhost/127.0.0.1, which runs on your local machine and is not reachable from Vercel cloud servers.",
+            "Configured DATABASE_URL points to localhost/127.0.0.1, which runs only on your local machine and cannot be reached from Vercel cloud servers.",
         )
 
     probe_engine = None
@@ -58,7 +109,6 @@ def _probe_cloud_database_url(raw_url: str) -> tuple[bool, str, str | None]:
     except Exception as exc:
         err_type = type(exc).__name__
         msg = str(exc).splitlines()[0][:180] if str(exc) else err_type
-        # Redact any accidental URL/credential echo from driver error strings
         if "@" in msg or "://" in msg or "password" in msg.lower():
             msg = f"{err_type}: Unable to establish connection to remote PostgreSQL host."
         return False, "remote_postgres", msg
@@ -67,13 +117,12 @@ def _probe_cloud_database_url(raw_url: str) -> tuple[bool, str, str | None]:
             probe_engine.dispose()
 
 
-# Configure serverless-safe defaults on Vercel before importing app settings/engine
+# Configure serverless-safe defaults on Vercel BEFORE importing any app.* module
 if os.environ.get("VERCEL"):
     jwt_alg = _clean_env("JWT_ALGORITHM").upper()
     if jwt_alg in {"HS256", "HS384", "HS512"}:
         os.environ["JWT_ALGORITHM"] = jwt_alg
     else:
-        # Guard against invalid or typoed JWT_ALGORITHM values in env vars
         os.environ["JWT_ALGORITHM"] = "HS256"
 
     for ai_key in ("AI_FALLBACK_BASE_URL", "AI_FALLBACK_API_KEY", "AI_FALLBACK_MODEL"):
@@ -107,10 +156,9 @@ if os.environ.get("VERCEL"):
             }
         )
     else:
-        # Ensure JWT_SECRET_KEY exists before importing helper from app.database.db
         ok, target_kind, reason = _probe_cloud_database_url(candidate_db_url)
         if ok:
-            os.environ["DATABASE_URL"] = candidate_db_url
+            os.environ["DATABASE_URL"] = _standalone_normalize_pg_url(candidate_db_url)
             _DEPLOYMENT_DB_STATUS.update(
                 {
                     "active_backend": "postgresql"
