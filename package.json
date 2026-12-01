@@ -1,0 +1,11 @@
+{
+  "name": "soranogear-ai-commerce",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "install:frontend": "npm --prefix frontend install",
+    "build": "npm --prefix frontend run build"
+  }
+}

@@ -25,7 +25,8 @@ backend/uploads/
 frontend/node_modules/
 frontend/dist/
 
-# Local editor and operating-system files
+# Local editor, Vercel CLI, and operating-system files
+.vercel/
 .vscode/
 .DS_Store
 Thumbs.db

@@ -1,0 +1,15 @@
+.git
+.venv
+backend/.venv
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/.env
+**/.env.*
+!**/.env.example
+frontend/node_modules
+backend/tests
+backend/uploads
+release-notes
