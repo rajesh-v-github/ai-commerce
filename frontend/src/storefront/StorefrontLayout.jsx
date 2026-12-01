@@ -144,7 +144,7 @@ function StorefrontLayout({ children }) {
                   <Link to="/my-orders" className="sg-nav-btn">
                     <i className="bi bi-box-seam" aria-hidden="true"></i>
                     <span className="d-none d-md-inline">
-                      {user?.username || "Account"}
+                      {user?.full_name || "Account"}
                     </span>
                   </Link>
                   <button
