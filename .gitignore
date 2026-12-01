@@ -30,7 +30,6 @@ frontend/dist/
 .vscode/
 .DS_Store
 Thumbs.db
-.neon
 .agents/
 skills-lock.json
 node_modules/
