@@ -14,12 +14,12 @@ Full-stack AI-assisted electronics commerce storefront, customer support workspa
 
 ## Neon Cloud Setup (`super-boat-75697294`)
 
-1. Authenticate Neon CLI locally and deploy declared Neon services (`neon.ts`):
+1. Install root Neon config dependencies, sign in with Neon CLI, and deploy declared Neon services (`neon.ts`):
    ```bash
-   npm i -g neon@latest
+   npm i -g neon@latest --allow-scripts=esbuild
+   npm install
    neon login
-   neon init -y --org-id org-steep-queen-19800619 --project-id super-boat-75697294 --branch production --services postgres,auth,ai-gateway,object-storage,functions,realtime
-   neon deploy
+   npm run neon:deploy
    ```
 2. Retrieve your **Pooled** (`DATABASE_URL`) and **Direct** (`DATABASE_URL_UNPOOLED`) connection strings:
    ```bash
