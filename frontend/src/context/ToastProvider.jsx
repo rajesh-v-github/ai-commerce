@@ -1,23 +1,48 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ToastContext } from "./toastContextObject";
 
 let nextToastId = 1;
+const EXIT_ANIMATION_MS = 280;
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const timersRef = useRef(new Map());
 
-  const dismissToast = useCallback((id) => {
+  const removeToast = useCallback((id) => {
+    const existing = timersRef.current.get(id);
+    if (existing) {
+      window.clearTimeout(existing);
+      timersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const dismissToast = useCallback(
+    (id) => {
+      setToasts((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, exiting: true } : item,
+        ),
+      );
+      window.setTimeout(() => {
+        removeToast(id);
+      }, EXIT_ANIMATION_MS);
+    },
+    [removeToast],
+  );
+
   const showToast = useCallback(
-    (message, variant = "info", durationMs = 4200) => {
+    (message, variant = "info", durationMs = 3800) => {
       const id = nextToastId++;
-      setToasts((prev) => [...prev.slice(-4), { id, message, variant }]);
+      setToasts((prev) => [
+        ...prev.slice(-3),
+        { id, message, variant, exiting: false },
+      ]);
       if (durationMs > 0) {
-        window.setTimeout(() => {
+        const timer = window.setTimeout(() => {
           dismissToast(id);
         }, durationMs);
+        timersRef.current.set(id, timer);
       }
       return id;
     },
@@ -36,11 +61,13 @@ export function ToastProvider({ children }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`sg-toast sg-toast-${toast.variant}`}
+            className={`sg-toast sg-toast-${toast.variant}${
+              toast.exiting ? " sg-toast-exit" : ""
+            }`}
             role="status"
           >
             <i
-              className={`bi ${
+              className={`bi sg-toast-icon ${
                 toast.variant === "success"
                   ? "bi-check-circle-fill"
                   : toast.variant === "danger"
@@ -51,7 +78,7 @@ export function ToastProvider({ children }) {
               }`}
               aria-hidden="true"
             ></i>
-            <span>{toast.message}</span>
+            <span className="sg-toast-message">{toast.message}</span>
             <button
               type="button"
               className="sg-toast-close"
