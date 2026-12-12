@@ -139,6 +139,8 @@ def test_product_features_understand_equivalent_natural_questions(
     assert question in prompts[0]
     assert "<user_request>" in prompts[0]
     assert "not exact keywords" in prompts[0]
+    assert "Relevance-Matched Catalog Products" in prompts[0]
+    assert "Gaming Mouse" not in prompts[0]
     for name in WIRELESS_NAMES:
         assert f"Product: {name}" in answer
     assert "Gaming Mouse" not in answer
@@ -246,12 +248,25 @@ def test_vercel_fallback_logs_raw_question_with_one_correlation_id(
     class FakeResponse:
         status_code = 200
 
+        def __init__(self, truncated=False):
+            self.truncated = truncated
+
         def raise_for_status(self):
             return None
 
         def json(self):
+            content = (
+                '{"analysis":"partial","recommendations":[{"product":"Wireless Earbuds"'
+                if self.truncated
+                else '{"analysis":"ok","recommendations":[]}'
+            )
             return {
-                "choices": [{"message": {"content": '{"analysis":"ok","recommendations":[]}'}}],
+                "choices": [
+                    {
+                        "message": {"content": content},
+                        "finish_reason": "length" if self.truncated else "stop",
+                    }
+                ],
                 "usage": {"prompt_tokens": 20, "completion_tokens": 5, "total_tokens": 25},
             }
 
@@ -267,7 +282,7 @@ def test_vercel_fallback_logs_raw_question_with_one_correlation_id(
 
         def post(self, endpoint, headers, json):
             http_bodies.append(json)
-            return FakeResponse()
+            return FakeResponse(truncated=len(http_bodies) == 1)
 
     monkeypatch.setattr(ollama_svc, "_is_unreachable_local_ollama_on_cloud", lambda: True)
     monkeypatch.setattr(
@@ -291,7 +306,18 @@ def test_vercel_fallback_logs_raw_question_with_one_correlation_id(
         )
 
     assert result == '{"analysis":"ok","recommendations":[]}'
+    assert [body["max_tokens"] for body in http_bodies] == [1400, 2400]
     assert "never require exact keywords" in http_bodies[0]["messages"][0]["content"]
+    assert any(
+        line.startswith("AI_REQUEST_RETRY") and "reason=output_length" in line
+        for line in ai_log_lines
+    )
+    assert any(
+        line.startswith("AI_REQUEST_DONE")
+        and "retried=True" in line
+        and "finish_reason=stop" in line
+        for line in ai_log_lines
+    )
     relevant = [
         line
         for line in ai_log_lines
@@ -661,3 +687,32 @@ def test_deterministic_order_metrics_respect_selected_subset(monkeypatch, questi
     answer = tools.generate_order_lookup(None, 7, question)
 
     assert expected in answer
+
+
+@pytest.mark.parametrize("feature", ["lookup", "recommendation"])
+def test_truncated_json_never_becomes_a_partial_catalog_answer(monkeypatch, feature):
+    truncated = (
+        '{"analysis":"Still evaluating","recommendations":[{"product":"Wireless Earbuds"'
+        if feature == "recommendation"
+        else '{"analysis":"Still evaluating","products":["Wireless Earbuds"'
+    )
+    monkeypatch.setattr(tools, "get_products", lambda db: WIRELESS_CATALOG)
+    monkeypatch.setattr(tools, "ask_llm", lambda prompt: truncated)
+
+    semantic_question = "I need something for clear hands-free calls while commuting to work"
+    semantic_answer = (
+        tools.generate_product_recommendation(None, semantic_question)
+        if feature == "recommendation"
+        else tools.generate_product_lookup(None, semantic_question)
+    )
+    assert semantic_answer == tools.SEMANTIC_SEARCH_UNAVAILABLE
+    assert "Product: Wireless Earbuds" not in semantic_answer
+
+    # A high-confidence lexical shortlist still has a complete deterministic fallback.
+    lexical_question = "List out all the wireless products from your database"
+    lexical_answer = (
+        tools.generate_product_recommendation(None, lexical_question)
+        if feature == "recommendation"
+        else tools.generate_product_lookup(None, lexical_question)
+    )
+    assert all(f"Product: {name}" in lexical_answer for name in WIRELESS_NAMES)

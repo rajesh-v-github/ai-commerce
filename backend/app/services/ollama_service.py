@@ -178,53 +178,92 @@ def _call_fallback_provider(
 
     t0 = time.time()
     retried = False
-    with httpx.Client(timeout=20.0) as http_client:
-        resp = http_client.post(
-            endpoint,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json=body,
-        )
-        if resp.status_code == 400 and "response_format" in body:
-            retry_body = {k: v for k, v in body.items() if k != "response_format"}
+    expanded_budget = False
+    request_body = body
+    max_retry_tokens = 2400
+    with httpx.Client(timeout=30.0) as http_client:
+        while True:
             resp = http_client.post(
                 endpoint,
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
                 },
-                json=retry_body,
+                json=request_body,
             )
-            retried = True
-        duration_ms = int((time.time() - t0) * 1000)
-        status = resp.status_code
-        try:
-            resp.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            ai_logger.error(
-                "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=%s",
-                request_id, feature, app, caller, model, status, duration_ms, exc,
-            )
-            raise
-        payload = resp.json()
+            if resp.status_code == 400 and "response_format" in request_body:
+                request_body = {
+                    k: v for k, v in request_body.items() if k != "response_format"
+                }
+                resp = http_client.post(
+                    endpoint,
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=request_body,
+                )
+                retried = True
+
+            duration_ms = int((time.time() - t0) * 1000)
+            status = resp.status_code
+            try:
+                resp.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                ai_logger.error(
+                    "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=%s",
+                    request_id, feature, app, caller, model, status, duration_ms, exc,
+                )
+                raise
+
+            payload = resp.json()
+            choices = payload.get("choices") or []
+            if not choices:
+                ai_logger.error(
+                    "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=no_choices",
+                    request_id, feature, app, caller, model, status, duration_ms,
+                )
+                raise AIServiceUnavailableError("Fallback AI provider returned no choices.")
+
+            finish_reason = str(choices[0].get("finish_reason") or "unknown")
+            current_budget = int(request_body.get("max_tokens") or max_tokens)
+            if (
+                finish_reason == "length"
+                and not expanded_budget
+                and current_budget < max_retry_tokens
+            ):
+                next_budget = min(
+                    max_retry_tokens,
+                    max(current_budget * 2, current_budget + 512),
+                )
+                ai_logger.info(
+                    "AI_REQUEST_RETRY request_id=%s feature=%s app=%s caller=%s model=%s reason=output_length previous_max_tokens=%d next_max_tokens=%d",
+                    request_id, feature, app, caller, model, current_budget, next_budget,
+                )
+                request_body = {**request_body, "max_tokens": next_budget}
+                expanded_budget = True
+                retried = True
+                continue
+            break
+
         usage = payload.get("usage") or {}
-        choices = payload.get("choices") or []
-        if not choices:
-            ai_logger.error(
-                "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=no_choices",
-                request_id, feature, app, caller, model, status, duration_ms,
-            )
-            raise AIServiceUnavailableError("Fallback AI provider returned no choices.")
         content = _strip_thinking_blocks(
             str(choices[0].get("message", {}).get("content", ""))
         )
         ai_logger.info(
-            "AI_REQUEST_DONE request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d retried=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s",
+            "AI_REQUEST_DONE request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d retried=%s finish_reason=%s max_tokens=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s",
             request_id, feature, app, caller, model, status, duration_ms, retried,
+            finish_reason, request_body.get("max_tokens"),
             usage.get("prompt_tokens"), usage.get("completion_tokens"), usage.get("total_tokens"),
         )
+        if finish_reason == "length":
+            ai_logger.error(
+                "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=output_truncated_after_retry",
+                request_id, feature, app, caller, model, status, duration_ms,
+            )
+            raise AIServiceUnavailableError(
+                "Fallback AI response was truncated after expanding the output budget."
+            )
         ai_logger.info(
             "AI_REQUEST_OUTPUT request_id=%s feature=%s app=%s caller=%s output=%s",
             request_id, feature, app, caller, content,
@@ -264,7 +303,7 @@ def ask_llm(prompt: str) -> str:
             prompt,
             system_prompt=SORANOGEAR_ANALYST_SYSTEM_PROMPT,
             temperature=0.0,
-            num_predict=700,
+            num_predict=1400,
             json_mode=use_json,
         )
         elapsed = time.time() - start
@@ -290,7 +329,7 @@ def ask_llm(prompt: str) -> str:
                 prompt,
                 system_prompt=SORANOGEAR_ANALYST_SYSTEM_PROMPT,
                 temperature=0.0,
-                max_tokens=700,
+                max_tokens=1400,
                 json_mode=use_json,
                 request_id=request_id,
             )

@@ -43,7 +43,7 @@ Filter Vercel Runtime Logs by `AI_USER_QUESTION`, `ai_commerce.ai_requests`, or 
 
 ### 3. Product Lookup & Recommendations: safe semantic fallback
 
-- Data-source words such as `database`, `db`, `dataset`, and `record` no longer become mandatory catalog attributes.
+- Data-source words such as `database`, `db`, `dataset`, and `record` no longer become mandatory catalog attributes; complete clauses such as "in the system", "from your database", and "on the website" are stripped as framing without globally removing meaningful product words.
 - High-confidence lexical matches still use a compact catalog shortlist.
 - When lexical matching is inconclusive, Qwen receives the live catalog for semantic matching (including implied use cases) instead of the backend returning an early false "no match".
 - Deterministic price and stock constraints remain enforced before semantic matching.
@@ -51,6 +51,7 @@ Filter Vercel Runtime Logs by `AI_USER_QUESTION`, `ai_commerce.ai_requests`, or 
 - Qwen's valid empty result in semantic mode remains a true no-match response; it never triggers an unrelated full-catalog dump for "list all" wording.
 - Exact product names are still validated against database rows, duplicates are removed, price ordering is preserved, and "only one"/"top N" limits are applied after AI selection.
 - Prompts now include available brand, SKU, specifications, and target-audience fields so the model can verify the same facts used during retrieval.
+- Analytical calls allow up to 1,400 output tokens initially; a Groq response with `finish_reason=length` is retried once with up to 2,400 tokens. `finish_reason` and `max_tokens` are logged, and still-truncated output is rejected rather than salvaged into a misleading partial product list.
 
 ### 4. Order Lookup: intent-safe selection and calculations
 
@@ -70,8 +71,8 @@ Filter Vercel Runtime Logs by `AI_USER_QUESTION`, `ai_commerce.ai_requests`, or 
 
 ## Verification
 
-- Backend: **92 passed** (`JWT_SECRET_KEY=test-secret python -m pytest -q`).
-- Added **29** focused tests covering the exact reported paraphrase, equivalent phrasings, implied use cases, semantic no-match behavior, budget enforcement, negation, scoped order metrics, date/item order questions, Create Ticket context, Ticket Summary correlation, multiline log safety, and a simulated Vercel/Groq request/response cycle.
+- Backend: **94 passed** (`JWT_SECRET_KEY=test-secret python -m pytest -q`).
+- Added **31** focused tests covering the exact reported paraphrase, equivalent phrasings, implied use cases, semantic no-match behavior, truncated-JSON protection and output-budget retry, budget enforcement, negation, scoped order metrics, date/item order questions, Create Ticket context, Ticket Summary correlation, multiline log safety, and a simulated Vercel/Groq request/response cycle.
 - Frontend: `npm --prefix frontend run lint` — **passed**.
 - Production build: `npm run build` — **passed**.
 - No database migration or new environment variable is required.

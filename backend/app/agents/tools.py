@@ -104,6 +104,13 @@ def _extract_json_object(raw_text: str):
     return None
 
 
+def _looks_like_structured_json(raw_text: str) -> bool:
+    text = (raw_text or "").lstrip()
+    return text.startswith(("{", "[")) or bool(
+        re.search(r'"(?:analysis|products|recommendations)"\s*:', text)
+    )
+
+
 def _fallback_executive_summary_fields(ticket, messages, recommended_action: str) -> dict:
     customer_messages = [
         m.message.strip()
@@ -1217,6 +1224,17 @@ def _product_question_terms(question):
         question or "",
         flags=re.IGNORECASE,
     )
+    # Strip source-location clauses as a unit ("in the system", "from your
+    # database") without globally deleting a meaningful word such as "system"
+    # in a product phrase like "sound system".
+    scrubbed = re.sub(
+        r"\b(?:from|in|inside|within|through|using|on)\s+"
+        r"(?:(?:your|our|the|this)\s+)?"
+        r"(?:databases?|db|system|catalog(?:ue)?s?|inventory|records?|backend|website|store)\b",
+        " ",
+        scrubbed,
+        flags=re.IGNORECASE,
+    )
     scrubbed = re.sub(
         r"\bbetween\s*(?:₹|rs\.?\s*)?[\d,]+(?:\.\d+)?\s*[kK]?\s*(?:and|to|-)\s*(?:₹|rs\.?\s*)?[\d,]+(?:\.\d+)?\s*[kK]?",
         " ",
@@ -1670,6 +1688,13 @@ def _format_lookup_answer(
             return _format_lookup_products_list(_limit_product_results(products, question))
         return NO_PRODUCT_LOOKUP_MATCH
 
+    if _looks_like_structured_json(cleaned_answer):
+        # Never salvage one product name from truncated JSON and present it as a
+        # complete answer to an all/every request.
+        if trusted_shortlist:
+            return _format_lookup_products_list(_limit_product_results(products, question))
+        return SEMANTIC_SEARCH_UNAVAILABLE
+
     # Plain-text response handling (including unit-test mocks)
     matched = []
     seen = set()
@@ -1715,6 +1740,11 @@ def _format_recommendation_answer(
         recommendations = parsed_answer.get("recommendations")
     elif isinstance(parsed_answer, list):
         recommendations = parsed_answer
+
+    if not isinstance(recommendations, list) and _looks_like_structured_json(cleaned_answer):
+        if not trusted_shortlist:
+            return SEMANTIC_SEARCH_UNAVAILABLE
+        recommendations = []
 
     if isinstance(recommendations, list) and not recommendations:
         if products and trusted_shortlist:
@@ -1846,8 +1876,10 @@ Relevance review:
    attributes. Include every matching listed product for an all/every request.
 
 Output rules:
-- First write a brief 1-sentence verification in "analysis", then list the exact
-  matching catalog product names in "products". Use [] when none truly match.
+- Keep "analysis" under 50 words and do not enumerate non-matches; reserve the
+  output budget for the complete "products" list.
+- First write the verification in "analysis", then list every exact matching
+  catalog product name in "products". Use [] when none truly match.
 - Never invent product names or details.
 - Return ONLY valid JSON with this exact shape:
   {{"analysis":"brief step-by-step relevance check","products":["exact catalog product name"]}}"""
@@ -1923,7 +1955,9 @@ Relevance review:
 
 Output rules:
 - Use only exact products and facts from the catalog; do not invent details.
-- First write a brief verification in "analysis", then populate "recommendations".
+- Keep "analysis" under 60 words and each "reason" under 15 words. Do not list
+  rejected products; reserve the output budget for every matching recommendation.
+- First write the concise verification in "analysis", then populate "recommendations".
 - Return only valid JSON with this shape:
   {{"analysis":"brief step-by-step evaluation of customer needs vs catalog","recommendations":[{{"product":"exact catalog product name","reason":"brief factual match"}}]}}
 - Do not include markdown or code fences."""
