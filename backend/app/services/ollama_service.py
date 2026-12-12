@@ -1,7 +1,9 @@
+import inspect
 import os
 import re
 import textwrap
 import time
+import uuid
 from typing import Any
 
 import httpx
@@ -9,9 +11,12 @@ from ollama import Client
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.request_context import AI_APP_CTX, AI_FEATURE_CTX
 from app.utils.product_catalog_defaults import resolve_product_defaults
 
 logger = get_logger("ai_commerce.ollama")
+# Dedicated logger for AI request/response telemetry (easy to filter in Vercel logs)
+ai_logger = get_logger("ai_commerce.ai_requests")
 
 SORANOGEAR_ANALYST_SYSTEM_PROMPT = (
     "You are SoranoGear's senior Commerce & Customer Support AI Analyst. "
@@ -50,6 +55,21 @@ def _wants_json_output(prompt: str) -> bool:
             flags=re.IGNORECASE,
         )
     )
+
+
+def _detect_caller() -> str:
+    """Best-effort identification of the project function that triggered an AI call.
+
+    Walks the call stack and returns the first function defined outside this module
+    (i.e. the copilot tool / route that ultimately invoked the LLM).
+    """
+    try:
+        for frame in inspect.stack()[1:]:
+            if not frame.filename.endswith("ollama_service.py"):
+                return frame.function
+    except Exception:
+        pass
+    return "unknown"
 
 
 def _call_ollama(
@@ -96,6 +116,7 @@ def _call_fallback_provider(
     temperature: float = 0.0,
     max_tokens: int = 650,
     json_mode: bool | None = None,
+    request_id: str | None = None,
 ) -> str:
     base_url = (settings.AI_FALLBACK_BASE_URL or "").strip().rstrip("/")
     api_key = (settings.AI_FALLBACK_API_KEY or "").strip()
@@ -115,6 +136,21 @@ def _call_fallback_provider(
         if base_url.endswith("/chat/completions")
         else f"{base_url}/chat/completions"
     )
+
+    feature = AI_FEATURE_CTX.get()
+    app = AI_APP_CTX.get()
+    if request_id is None:
+        request_id = uuid.uuid4().hex[:12]
+    caller = _detect_caller()
+    ai_logger.info(
+        "AI_REQUEST_START request_id=%s feature=%s app=%s caller=%s provider=groq-fallback model=%s endpoint=%s json_mode=%s",
+        request_id, feature, app, caller, model, endpoint, use_json,
+    )
+    ai_logger.info(
+        "AI_REQUEST_PROMPT request_id=%s feature=%s app=%s caller=%s prompt=%s",
+        request_id, feature, app, caller, clean_prompt,
+    )
+
     messages = []
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
@@ -129,6 +165,8 @@ def _call_fallback_provider(
     if use_json:
         body["response_format"] = {"type": "json_object"}
 
+    t0 = time.time()
+    retried = False
     with httpx.Client(timeout=20.0) as http_client:
         resp = http_client.post(
             endpoint,
@@ -148,13 +186,37 @@ def _call_fallback_provider(
                 },
                 json=retry_body,
             )
-        resp.raise_for_status()
+            retried = True
+        duration_ms = int((time.time() - t0) * 1000)
+        status = resp.status_code
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            ai_logger.error(
+                "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=%s",
+                request_id, feature, app, caller, model, status, duration_ms, exc,
+            )
+            raise
         payload = resp.json()
+        usage = payload.get("usage") or {}
         choices = payload.get("choices") or []
         if not choices:
+            ai_logger.error(
+                "AI_REQUEST_ERROR request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d error=no_choices",
+                request_id, feature, app, caller, model, status, duration_ms,
+            )
             raise AIServiceUnavailableError("Fallback AI provider returned no choices.")
         content = _strip_thinking_blocks(
             str(choices[0].get("message", {}).get("content", ""))
+        )
+        ai_logger.info(
+            "AI_REQUEST_DONE request_id=%s feature=%s app=%s caller=%s model=%s status=%s duration_ms=%d retried=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s",
+            request_id, feature, app, caller, model, status, duration_ms, retried,
+            usage.get("prompt_tokens"), usage.get("completion_tokens"), usage.get("total_tokens"),
+        )
+        ai_logger.info(
+            "AI_REQUEST_OUTPUT request_id=%s feature=%s app=%s caller=%s output=%s",
+            request_id, feature, app, caller, content,
         )
         return content if use_json else content.strip('"')
 
@@ -174,6 +236,13 @@ def ask_llm(prompt: str) -> str:
     """Primary analytical LLM entry point shared by Support Copilot and Commerce AI features."""
     start = time.time()
     use_json = _wants_json_output(prompt)
+    request_id = uuid.uuid4().hex[:12]
+    feature = AI_FEATURE_CTX.get()
+    app = AI_APP_CTX.get()
+    ai_logger.info(
+        "AI_CALL_START request_id=%s feature=%s app=%s provider_path=ask_llm json_mode=%s",
+        request_id, feature, app, use_json,
+    )
     try:
         if _is_unreachable_local_ollama_on_cloud():
             raise AIServiceUnavailableError(
@@ -193,6 +262,14 @@ def ask_llm(prompt: str) -> str:
             settings.OLLAMA_MODEL,
             use_json,
         )
+        ai_logger.info(
+            "AI_CALL_DONE request_id=%s feature=%s app=%s provider=ollama model=%s duration_ms=%d",
+            request_id, feature, app, settings.OLLAMA_MODEL, int(elapsed * 1000),
+        )
+        ai_logger.info(
+            "AI_CALL_OUTPUT request_id=%s feature=%s app=%s output=%s",
+            request_id, feature, app, content,
+        )
         return content
     except Exception as ollama_exc:
         logger.warning("Ollama request failed: %s", ollama_exc)
@@ -203,9 +280,14 @@ def ask_llm(prompt: str) -> str:
                 temperature=0.0,
                 max_tokens=700,
                 json_mode=use_json,
+                request_id=request_id,
             )
             elapsed = time.time() - start
             logger.info("Fallback AI call completed in %.2fs", elapsed)
+            ai_logger.info(
+                "AI_CALL_DONE request_id=%s feature=%s app=%s provider=fallback model=%s duration_ms=%d",
+                request_id, feature, app, settings.AI_FALLBACK_MODEL, int(elapsed * 1000),
+            )
             return content
         raise
 
@@ -400,6 +482,15 @@ def generate_product_description(
     tone: str = "professional",
 ) -> dict[str, str]:
     """Generate a factual, SEO-conscious product description using Ollama (with optional fallback)."""
+    AI_APP_CTX.set("admin")
+    AI_FEATURE_CTX.set("product-description")
+    request_id = uuid.uuid4().hex[:12]
+    feature = AI_FEATURE_CTX.get()
+    app = AI_APP_CTX.get()
+    ai_logger.info(
+        "AI_CALL_START request_id=%s feature=%s app=%s provider_path=generate_product_description",
+        request_id, feature, app,
+    )
     fact_lines = [f"Product Name: {name.strip()}"]
     if category and category.strip():
         fact_lines.append(f"Category: {category.strip()}")
@@ -460,6 +551,7 @@ Write the product description now:"""
                     temperature=0.25,
                     max_tokens=300,
                     json_mode=False,
+                    request_id=request_id,
                 )
                 provider = "fallback"
                 model_used = settings.AI_FALLBACK_MODEL
