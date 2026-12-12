@@ -1,7 +1,5 @@
 import time
 
-from app.core.request_context import AI_APP_CTX, AI_FEATURE_CTX
-
 from app.agents.tools import (
     get_customer_summary,
     get_latest_order,
@@ -25,16 +23,24 @@ class SupportCopilot:
     @staticmethod
     def assistant(db, request):
         feature = request.feature
-        if feature in ("order_lookup", "product_lookup", "product_recommendation", "create_ticket"):
-            AI_APP_CTX.set("storefront")
-            AI_FEATURE_CTX.set(f"storefront:{feature}")
-        else:
-            AI_APP_CTX.set("support")
-            AI_FEATURE_CTX.set(f"support:{feature}")
 
         if request.feature == "create_ticket":
 
-            ticket_data = generate_ticket_details(request.question)
+            customer = (
+                get_customer_360(db, request.customer_id)
+                if request.customer_id is not None
+                else None
+            )
+            recent_orders = (
+                get_customer_orders(db, request.customer_id)[:5]
+                if request.customer_id is not None
+                else []
+            )
+            ticket_data = generate_ticket_details(
+                request.question,
+                customer=customer,
+                recent_orders=recent_orders,
+            )
 
             return {"ticket_preview": ticket_data}
 
@@ -65,10 +71,8 @@ class SupportCopilot:
 
     @staticmethod
     def handle(db, customer_id, ticket_id, question):
-        AI_APP_CTX.set("support")
-        AI_FEATURE_CTX.set("support-copilot")
-
-        question = question.lower()
+        raw_question = (question or "").strip()
+        question = raw_question.casefold()
 
         if question.startswith("ask:"):
             start = time.time()
@@ -76,7 +80,8 @@ class SupportCopilot:
             orders = get_customer_orders(db, customer_id)
             tickets = get_customer_tickets(db, customer_id)
             ticket_summary = get_ticket_summary(db, ticket_id)
-            user_question = question.replace("ask:", "").strip()
+            # Preserve the user's original casing, order codes, and natural wording.
+            user_question = raw_question[4:].strip()
 
             if "what should i tell the customer" in user_question.lower():
 
@@ -341,5 +346,19 @@ class SupportCopilot:
                     "recent_messages": recent_messages,
                 }
             }
+
+        # Natural-language fallback: do not require a fixed command keyword when
+        # verified customer/ticket context is available to ground an AI answer.
+        if customer_id is not None and ticket_id is not None:
+            customer = get_customer_360(db, customer_id)
+            ticket_summary = get_ticket_summary(db, ticket_id)
+            if customer and ticket_summary:
+                return generate_copilot_answer(
+                    customer,
+                    get_customer_orders(db, customer_id),
+                    get_customer_tickets(db, customer_id),
+                    ticket_summary,
+                    raw_question,
+                )
 
         return "Unable to answer the question."

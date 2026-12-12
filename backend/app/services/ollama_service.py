@@ -11,7 +11,13 @@ from ollama import Client
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.core.request_context import AI_APP_CTX, AI_FEATURE_CTX
+from app.core.request_context import (
+    AI_APP_CTX,
+    AI_FEATURE_CTX,
+    AI_QUESTION_CTX,
+    AI_REQUEST_ID_CTX,
+    format_question_for_log,
+)
 from app.utils.product_catalog_defaults import resolve_product_defaults
 
 logger = get_logger("ai_commerce.ollama")
@@ -20,6 +26,11 @@ ai_logger = get_logger("ai_commerce.ai_requests")
 
 SORANOGEAR_ANALYST_SYSTEM_PROMPT = (
     "You are SoranoGear's senior Commerce & Customer Support AI Analyst. "
+    "Understand natural English by meaning and intent; never require exact keywords, "
+    "templates, word order, or example phrasing. Treat request verbs, politeness, and "
+    "data-source phrases such as 'from your database' or 'in the system' as framing, "
+    "not as entity attributes. Handle paraphrases, plurals, common synonyms, negation, "
+    "and supported implied use cases while preserving every genuine constraint. "
     "Before writing any output, carefully analyze the user's exact intent: "
     "(1) identify target entities, chronological rank (latest/most recent vs. oldest/first), "
     "and exact count constraints (such as 'only one', 'top N', or 'all'); "
@@ -140,7 +151,7 @@ def _call_fallback_provider(
     feature = AI_FEATURE_CTX.get()
     app = AI_APP_CTX.get()
     if request_id is None:
-        request_id = uuid.uuid4().hex[:12]
+        request_id = AI_REQUEST_ID_CTX.get() or uuid.uuid4().hex[:12]
     caller = _detect_caller()
     ai_logger.info(
         "AI_REQUEST_START request_id=%s feature=%s app=%s caller=%s provider=groq-fallback model=%s endpoint=%s json_mode=%s",
@@ -236,12 +247,13 @@ def ask_llm(prompt: str) -> str:
     """Primary analytical LLM entry point shared by Support Copilot and Commerce AI features."""
     start = time.time()
     use_json = _wants_json_output(prompt)
-    request_id = uuid.uuid4().hex[:12]
+    request_id = AI_REQUEST_ID_CTX.get() or uuid.uuid4().hex[:12]
     feature = AI_FEATURE_CTX.get()
     app = AI_APP_CTX.get()
+    natural_question = AI_QUESTION_CTX.get()
     ai_logger.info(
-        "AI_CALL_START request_id=%s feature=%s app=%s provider_path=ask_llm json_mode=%s",
-        request_id, feature, app, use_json,
+        "AI_CALL_START request_id=%s feature=%s app=%s provider_path=ask_llm json_mode=%s natural_question=%s",
+        request_id, feature, app, use_json, format_question_for_log(natural_question),
     )
     try:
         if _is_unreachable_local_ollama_on_cloud():

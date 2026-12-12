@@ -4,6 +4,13 @@ from decimal import Decimal
 
 import httpx
 
+from app.agents.prompts import NATURAL_LANGUAGE_INTENT_RULES, user_request_block
+from app.core.logging import get_logger
+from app.core.request_context import (
+    AI_APP_CTX,
+    AI_FEATURE_CTX,
+    AI_REQUEST_ID_CTX,
+)
 from app.models.order import Order
 from app.models.product import Product
 from app.models.ticket import Ticket
@@ -19,6 +26,52 @@ LLM_UNAVAILABLE_ERRORS = (
     AIServiceUnavailableError,
     httpx.HTTPError,
 )
+
+ai_logger = get_logger("ai_commerce.ai_requests")
+
+NO_PRODUCT_LOOKUP_MATCH = "No matching products were found in the catalog."
+NO_RECOMMENDATION_MATCH = "No products in the catalog match those requirements."
+SEMANTIC_SEARCH_UNAVAILABLE = (
+    "Semantic product matching is temporarily unavailable. Please try again or "
+    "include a product type, category, brand, or feature keyword."
+)
+SEMANTIC_ORDER_UNAVAILABLE = (
+    "AI order analysis is temporarily unavailable for this question. Please try "
+    "again or ask for a specific order number."
+)
+
+NATURAL_LANGUAGE_NEGATION_RE = re.compile(
+    r"\b(?:not|except|excluding|exclude|without|other\s+than|instead\s+of|non)\b|"
+    r"\bno(?!\s*#?\s*\d)\b|n't\b",
+    re.IGNORECASE,
+)
+
+
+def _has_natural_language_negation(text: str) -> bool:
+    return bool(NATURAL_LANGUAGE_NEGATION_RE.search(text or ""))
+
+
+def _log_data_context(
+    resource: str,
+    retrieval: str,
+    database_rows: int,
+    prompt_rows: int,
+):
+    """Record which live DB dataset was used to construct an AI prompt."""
+    request_id = AI_REQUEST_ID_CTX.get()
+    if not request_id:
+        return
+    ai_logger.info(
+        "AI_DATA_CONTEXT request_id=%s feature=%s app=%s resource=%s retrieval=%s database_rows=%d prompt_rows=%d",
+        request_id,
+        AI_FEATURE_CTX.get(),
+        AI_APP_CTX.get(),
+        resource,
+        retrieval,
+        database_rows,
+        prompt_rows,
+    )
+
 
 WORD_NUMBER_MAP = {
     "one": 1,
@@ -526,11 +579,12 @@ Verified Customer & Ticket Context:
 - Conversation:
 {conversation_text}
 
-Executive Question:
-{question}
+{user_request_block(question, "Executive Question")}
+
+{NATURAL_LANGUAGE_INTENT_RULES}
 
 STRICT RULES:
-- Answer concisely in plain English using ONLY the verified context above.
+- Answer the executive's underlying question concisely in plain English using ONLY the verified context above.
 - Do NOT invent causes, payment issues, shipment dates, or tracking numbers.
 - If the requested detail is not present in the context above, say: "The available ticket information does not contain that detail."
 - Return only the answer."""
@@ -555,7 +609,64 @@ def get_customer_orders(db, customer_id):
     )
 
 
+def _is_order_status_inquiry(question: str) -> bool:
+    """Distinguish "has the latest order been delivered?" from a status filter."""
+    q = (question or "").strip()
+    return bool(
+        re.match(
+            r"^(?:is|are|was|were|has|have|had|did|does|do)\b",
+            q,
+            re.IGNORECASE,
+        )
+        or re.search(
+            r"\b(?:whether|if)\b.{0,60}\b(?:order|purchase)\b",
+            q,
+            re.IGNORECASE,
+        )
+    )
+
+
+def _has_semantic_order_constraints(question: str, orders: list) -> bool:
+    """Detect scopes that deterministic status/amount/rank shortcuts do not model."""
+    q = (question or "").strip()
+    if _has_natural_language_negation(q):
+        return True
+
+    without_order_codes = re.sub(r"\bord-[a-z0-9-]+\b", " ", q, flags=re.IGNORECASE)
+    if re.search(
+        r"\b(?:today|yesterday|week|month|year|quarter|since|until|before|after|date|"
+        r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|"
+        r"aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|"
+        r"\b20\d{2}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})\b",
+        without_order_codes,
+        re.IGNORECASE,
+    ):
+        return True
+
+    if re.search(
+        r"\b(?:payment|paid|unpaid|refund|refunded|upi|card|cash|cod)\b",
+        q,
+        re.IGNORECASE,
+    ):
+        return True
+
+    product_names = {
+        (item.product_name or "").strip()
+        for order in orders
+        for item in (getattr(order, "items", None) or [])
+        if getattr(item, "product_name", None) and len(item.product_name.strip()) >= 3
+    }
+    return any(
+        re.search(rf"(?<!\w){re.escape(name)}(?!\w)", q, re.IGNORECASE)
+        for name in product_names
+    )
+
+
 def _get_order_status_filter(question, orders):
+    # A status word in a yes/no question is a value to verify against the target
+    # order, not a request to discard the target order before answering.
+    if _is_order_status_inquiry(question) or _has_natural_language_negation(question):
+        return None
     explicit_status = re.search(
         r"\bstatus\s*(?:=|:|\bis\b)\s*[\"']?([a-z][a-z0-9_-]*)",
         question,
@@ -835,9 +946,9 @@ def _plan_order_selection(orders: list, question: str):
         return (chosen, True, "Selected the customer's second most recent (previous) order.")
 
     requested_count = _extract_requested_order_count(q)
-    singular_order_word = bool(re.search(r"\border\b", q_lower)) and not bool(
-        re.search(r"\borders\b", q_lower)
-    )
+    singular_order_word = bool(
+        re.search(r"\b(?:order|purchase)\b", q_lower)
+    ) and not bool(re.search(r"\b(?:orders|purchases)\b", q_lower))
     has_latest = bool(
         re.search(r"\b(?:latest|last|most\s+recent|newest|recent|current)\b", q_lower)
     )
@@ -938,8 +1049,14 @@ def _sanitize_order_summary(summary: str, allowed_orders: list, all_orders: list
     if len(allowed_orders) == 1:
         actual_status = (allowed_orders[0].status or "").upper()
         other_statuses = {"DELIVERED", "SHIPPED", "PROCESSING", "CONFIRMED", "CANCELLED"} - {actual_status}
-        if any(re.search(rf"\b{st}\b", cleaned, re.IGNORECASE) for st in other_statuses):
-            return ""
+        for status in other_statuses:
+            for match in re.finditer(rf"\b{status}\b", cleaned, re.IGNORECASE):
+                prefix = cleaned[max(0, match.start() - 30):match.start()]
+                # Allow grounded answers such as "No, it has not been DELIVERED;
+                # it is PROCESSING" while still rejecting affirmative contradictions.
+                if re.search(r"(?:\bnot|\bnever|n't)\s+(?:been\s+)?$", prefix, re.IGNORECASE):
+                    continue
+                return ""
     _ = all_codes
     return cleaned
 
@@ -982,18 +1099,19 @@ PRODUCT_QUERY_STOP_WORDS = {
     "as", "associated", "at", "availability", "available", "based", "below", "best",
     "between", "bought", "bring", "budget", "buy", "by", "called", "can", "catalog",
     "catalogue", "categories", "category", "cheap", "cheapest", "check", "cm",
-    "concerning", "cost", "costing", "current", "currently", "customer", "customers",
-    "detail", "details", "device", "devices", "displaying", "do", "does", "each",
+    "concerning", "cost", "costing", "could", "current", "currently", "customer", "customers",
+    "data", "database", "dataset", "db", "detail", "details", "device", "devices",
+    "displaying", "do", "does", "each",
     "every", "expensive", "fetch", "find", "for", "from", "gb", "gear", "get", "give",
     "good", "got", "greater", "has", "have", "help", "here", "high", "higher",
     "highest", "how", "hz", "i", "in", "inch", "inches", "info", "information", "into",
-    "inventory", "is", "it", "item", "items", "just", "k", "kind", "kinds", "least",
+    "inventory", "is", "it", "item", "items", "just", "k", "kind", "kindly", "kinds", "least",
     "less", "like", "list", "listing", "look", "looking", "low", "lower", "lowest",
     "mah", "match", "matches", "matching", "max", "maximum", "me", "min", "minimum",
     "mm", "more", "most", "my", "named", "need", "needs", "no", "now", "of", "offer",
     "offered", "on", "one", "only", "option", "options", "or", "our", "out", "over",
     "particularly", "please", "premium", "price", "priced", "product", "products",
-    "provide", "purchasable", "purchase", "purchases", "range", "recommend",
+    "provide", "purchasable", "purchase", "purchases", "range", "record", "recommend",
     "recommendation", "recommendations", "regarding", "relate", "related", "relating",
     "return", "right", "rs", "search", "see", "selection", "sell", "selling", "sells",
     "share", "shop", "show", "showing", "similar", "single", "sold", "some", "sort",
@@ -1163,6 +1281,35 @@ def _extract_price_bounds(question: str) -> tuple[float | None, float | None]:
         min_price = float(_parse_money_token(min_match.group(1)))
 
     return (min_price, max_price)
+
+
+def _apply_product_hard_constraints(products, question):
+    """Apply deterministic price/stock constraints before semantic AI matching.
+
+    Natural-language retrieval may broaden the candidate set, but it must never
+    broaden explicit numeric budgets or stock constraints.
+    """
+    out_of_stock_requested = bool(
+        re.search(r"\b(?:out\s+of\s+stock|sold\s+out|unavailable)\b", question or "", re.I)
+    )
+    availability_requested = not out_of_stock_requested and bool(
+        re.search(r"\b(?:in\s+stock|available|availability)\b", question or "", re.I)
+    )
+    min_price, max_price = _extract_price_bounds(question or "")
+    eligible = []
+    for product in products:
+        stock = product.get("stock") or 0
+        price = product.get("price")
+        if out_of_stock_requested and stock > 0:
+            continue
+        if availability_requested and stock <= 0:
+            continue
+        if min_price is not None and (price is None or price < min_price):
+            continue
+        if max_price is not None and (price is None or price > max_price):
+            continue
+        eligible.append(product)
+    return eligible
 
 
 def _filter_relevant_products(products, question, *, recommendation=False):
@@ -1357,13 +1504,100 @@ def _order_recommendation_products(products, question):
             ),
         )
 
-    explicit_single = bool(
-        re.search(r"\b(?:only\s+one|only\s+1|just\s+one|just\s+1|single)\b", question or "", re.I)
-    )
-    if explicit_single and unique_products:
-        return unique_products[:1]
-
     return unique_products
+
+
+def _requested_product_limit(question: str) -> int | None:
+    q = question or ""
+    if re.search(
+        r"\b(?:only\s+(?:one|1)|just\s+(?:one|1)|a\s+single|single)\b",
+        q,
+        re.IGNORECASE,
+    ):
+        return 1
+    count_match = re.search(
+        r"\b(?:top|best)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b",
+        q,
+        re.IGNORECASE,
+    )
+    if count_match:
+        token = count_match.group(1).casefold()
+        value = int(token) if token.isdigit() else WORD_NUMBER_MAP.get(token)
+        return value if value and value > 0 else None
+    return None
+
+
+def _limit_product_results(products: list[dict], question: str) -> list[dict]:
+    limit = _requested_product_limit(question)
+    return products[:limit] if limit is not None else products
+
+
+def _prepare_product_query(db, question, *, recommendation=False):
+    """Build a safe prompt candidate set without making exact keywords mandatory.
+
+    High-confidence lexical matches stay small and deterministic. If that pass is
+    inconclusive, Qwen receives the live catalog (still narrowed by hard price and
+    stock rules) so natural language and implied use cases are handled by the model
+    instead of returning an early false "no match".
+    """
+    catalog = get_products(db)
+    negated_query = _has_natural_language_negation(question)
+    lexical_matches = (
+        []
+        if negated_query
+        else _filter_relevant_products(
+            catalog, question, recommendation=recommendation
+        )
+    )
+    if negated_query and catalog:
+        # "Except wireless" and "not out of stock" must not be turned into
+        # positive keyword/stock filters before Qwen evaluates the negation.
+        candidates = _order_recommendation_products(catalog, question)
+        trusted_shortlist = False
+        strategy = "semantic_negation"
+    elif lexical_matches:
+        candidates = _order_recommendation_products(lexical_matches, question)
+        trusted_shortlist = True
+        strategy = "lexical_shortlist"
+    else:
+        eligible_catalog = _apply_product_hard_constraints(catalog, question)
+        candidates = _order_recommendation_products(eligible_catalog, question)
+        trusted_shortlist = False
+        if not catalog:
+            strategy = "empty_catalog"
+        elif not eligible_catalog:
+            strategy = "hard_constraints_no_match"
+        else:
+            strategy = "semantic_catalog_fallback"
+
+    _log_data_context("products", strategy, len(catalog), len(candidates))
+    return candidates, trusted_shortlist, strategy
+
+
+def _format_catalog_products_for_prompt(products):
+    entries = []
+    for product in products:
+        lines = [
+            f"Product: {product['name']}",
+            f"Category: {product.get('category') or 'Not specified'}",
+        ]
+        if product.get("brand"):
+            lines.append(f"Brand: {product['brand']}")
+        if product.get("sku"):
+            lines.append(f"SKU: {product['sku']}")
+        lines.extend(
+            [
+                f"Description: {product.get('description') or 'Not specified'}",
+                f"Price: ₹{product['price']}",
+                f"Stock: {product['stock']}",
+            ]
+        )
+        if product.get("target_audience"):
+            lines.append(f"Target Audience: {product['target_audience']}")
+        if product.get("specifications"):
+            lines.append(f"Specifications: {product['specifications']}")
+        entries.append("\n".join(lines))
+    return "\n\n".join(entries)
 
 
 def _format_lookup_products_list(products):
@@ -1378,6 +1612,8 @@ def _format_lookup_products_list(products):
 
 
 def _is_exhaustive_list_query(question: str) -> bool:
+    if _requested_product_limit(question) is not None:
+        return False
     return bool(
         re.search(
             r"\b(?:list(?:\s+out)?|give\s+me(?:\s+the|\s+all)?|show(?:\s+me)?(?:\s+all)?|all\s+[\w\s]+available)\b",
@@ -1387,14 +1623,23 @@ def _is_exhaustive_list_query(question: str) -> bool:
     )
 
 
-def _format_lookup_answer(answer: str, products: list[dict], question: str = "") -> str:
+def _format_lookup_answer(
+    answer: str,
+    products: list[dict],
+    question: str = "",
+    *,
+    trusted_shortlist: bool = True,
+) -> str:
     cleaned_answer = (answer or "").replace("```json", "").replace("```", "").strip()
     if not cleaned_answer:
-        return _format_lookup_products_list(products)
+        if not trusted_shortlist:
+            return SEMANTIC_SEARCH_UNAVAILABLE
+        return _format_lookup_products_list(_limit_product_results(products, question))
 
     product_by_name = {p["name"].strip().casefold(): p for p in products}
+    exhaustive_shortlist = trusted_shortlist and _is_exhaustive_list_query(question)
 
-    # Support structured JSON reasoning responses from Ollama
+    # Support structured JSON reasoning responses from Ollama/Qwen.
     parsed_json = _extract_json_object(cleaned_answer)
     if isinstance(parsed_json, dict) and isinstance(parsed_json.get("products"), list):
         matched_from_json = []
@@ -1413,12 +1658,17 @@ def _format_lookup_answer(answer: str, products: list[dict], question: str = "")
                 matched_from_json.append(prod)
 
         if matched_from_json:
-            if _is_exhaustive_list_query(question) and len(products) > len(matched_from_json):
-                return _format_lookup_products_list(products)
-            return _format_lookup_products_list(matched_from_json)
-        if products:
-            return _format_lookup_products_list(products)
-        return "No matching products were found in the catalog."
+            target = (
+                products
+                if exhaustive_shortlist and len(products) > len(matched_from_json)
+                else matched_from_json
+            )
+            return _format_lookup_products_list(_limit_product_results(target, question))
+        # In semantic mode an empty selection is a valid "no match" answer; it
+        # must never cause an unrelated full-catalog dump for "list all" phrasing.
+        if products and trusted_shortlist:
+            return _format_lookup_products_list(_limit_product_results(products, question))
+        return NO_PRODUCT_LOOKUP_MATCH
 
     # Plain-text response handling (including unit-test mocks)
     matched = []
@@ -1437,21 +1687,26 @@ def _format_lookup_answer(answer: str, products: list[dict], question: str = "")
     if not matched and re.search(
         r"\bno\s+(?:matching\s+)?products?\b", cleaned_answer, re.IGNORECASE
     ):
-        return _format_lookup_products_list(products)
+        if trusted_shortlist:
+            return _format_lookup_products_list(_limit_product_results(products, question))
+        return NO_PRODUCT_LOOKUP_MATCH
 
     if not matched:
         return cleaned_answer
 
-    if _is_exhaustive_list_query(question):
-        return _format_lookup_products_list(products)
+    if exhaustive_shortlist:
+        return _format_lookup_products_list(_limit_product_results(products, question))
 
-    if "Category:" in cleaned_answer or "Price:" in cleaned_answer or len(matched) >= 1:
-        return _format_lookup_products_list(matched)
-
-    return cleaned_answer
+    return _format_lookup_products_list(_limit_product_results(matched, question))
 
 
-def _format_recommendation_answer(answer, products, question: str = ""):
+def _format_recommendation_answer(
+    answer,
+    products,
+    question: str = "",
+    *,
+    trusted_shortlist: bool = True,
+):
     cleaned_answer = (answer or "").replace("```json", "").replace("```", "").strip()
     recommendations = None
 
@@ -1462,7 +1717,7 @@ def _format_recommendation_answer(answer, products, question: str = ""):
         recommendations = parsed_answer
 
     if isinstance(recommendations, list) and not recommendations:
-        if products:
+        if products and trusted_shortlist:
             recommendations = [
                 {
                     "product": p["name"],
@@ -1471,7 +1726,7 @@ def _format_recommendation_answer(answer, products, question: str = ""):
                 for p in products
             ]
         else:
-            return "No products in the catalog match those requirements."
+            return NO_RECOMMENDATION_MATCH
 
     product_by_name = {
         product["name"].strip().casefold(): product for product in products
@@ -1503,23 +1758,37 @@ def _format_recommendation_answer(answer, products, question: str = ""):
                 )
 
     if not selected:
-        if products and re.search(
-            r"\bno\s+(?:matching\s+)?products?\b", cleaned_answer, re.IGNORECASE
+        says_no_match = bool(
+            re.search(
+                r"\bno\s+(?:matching\s+)?products?\b",
+                cleaned_answer,
+                re.IGNORECASE,
+            )
+        )
+        if products and trusted_shortlist and (
+            isinstance(recommendations, list) or says_no_match
         ):
-            for p in products:
-                selected[p["name"].casefold()] = (
-                    p,
-                    p.get("description") or "Matches the stated requirements.",
+            for product in products:
+                selected[product["name"].casefold()] = (
+                    product,
+                    product.get("description") or "Matches the stated requirements.",
                 )
+        elif isinstance(recommendations, list) or says_no_match:
+            return NO_RECOMMENDATION_MATCH
         else:
-            return cleaned_answer
+            return cleaned_answer or NO_RECOMMENDATION_MATCH
 
+    selected_products = _limit_product_results(
+        [
+            product
+            for product in products
+            if product["name"].casefold() in selected
+        ],
+        question,
+    )
     formatted = []
-    for product in products:
-        selected_product = selected.get(product["name"].casefold())
-        if not selected_product:
-            continue
-        _, reason = selected_product
+    for product in selected_products:
+        _, reason = selected[product["name"].casefold()]
         formatted.append(
             f"Product: {product['name']}\n"
             f"Category: {product.get('category') or 'Not specified'}\n"
@@ -1529,47 +1798,43 @@ def _format_recommendation_answer(answer, products, question: str = ""):
             f"Reason: {reason or product.get('description') or 'Matches the stated requirements.'}"
         )
 
-    return "\n\n".join(formatted)
+    return "\n\n".join(formatted) if formatted else NO_RECOMMENDATION_MATCH
 
 
 def generate_product_lookup(db, question):
-    products = _order_recommendation_products(
-        _filter_relevant_products(get_products(db), question),
-        question,
-    )
+    products, trusted_shortlist, _strategy = _prepare_product_query(db, question)
     if not products:
-        return "No matching products were found in the catalog."
+        return NO_PRODUCT_LOOKUP_MATCH
 
-    product_text = "\n\n".join(
-        [
-            f"Product: {p['name']}\n"
-            f"Category: {p.get('category') or 'Not specified'}\n"
-            f"Price: ₹{p['price']}\n"
-            f"Stock: {p['stock']}\n"
-            f"Description: {p.get('description') or 'Not specified'}"
-            + (
-                f"\nSpecifications: {p['specifications']}"
-                if p.get("specifications")
-                else ""
-            )
-            for p in products
-        ]
-    )
+    product_text = _format_catalog_products_for_prompt(products)
+    if trusted_shortlist:
+        catalog_heading = "Relevance-Matched Catalog Products"
+        scope_rule = (
+            "1. The backend has shortlisted the catalog entries relevant to the question.\n"
+            "   Treat this list as the complete allowed result set."
+        )
+    else:
+        catalog_heading = "Live Catalog Products (semantic review required)"
+        scope_rule = (
+            "1. Exact keyword matching was inconclusive, so the backend loaded these\n"
+            "   live catalog rows for semantic matching. Treat this list as the complete\n"
+            "   allowed result set; select only products that truly satisfy the request."
+        )
 
     prompt = f"""You are a retail product assistant.
 
-Relevance-Matched Catalog Products:
+{catalog_heading}:
 {product_text}
 
-Question:
-{question}
+{user_request_block(question, "Question")}
+
+{NATURAL_LANGUAGE_INTENT_RULES}
 
 Relevance review:
-1. The backend has shortlisted the catalog entries relevant to the question.
-   Treat this list as the complete allowed result set.
-2. Carefully check the question against each shortlisted product's exact name,
-   category, and relevant description. Return only matching products; never
-   add products from outside this list or the full catalog.
+{scope_rule}
+2. Carefully check the question's meaning against each listed product's exact
+   name, category, description, specifications, and target audience. Return only
+   matching products; never add products from outside this list.
 3. Interpret common equivalent terms consistently (for example, wireless and
    Bluetooth; laptop and notebook; bag, backpack, and carrying case), while not
    treating unrelated accessories as a match for a primary device type.
@@ -1577,11 +1842,12 @@ Relevance review:
    verify the product's own name so a mouse is never returned for a keyboard
    query (and vice versa).
 5. Treat conversational phrasing such as "list out", "give me", "give me all",
-   or "show available" as a request to include every matching shortlisted product.
+   "show available", or "from your database" as framing rather than extra
+   attributes. Include every matching listed product for an all/every request.
 
 Output rules:
 - First write a brief 1-sentence verification in "analysis", then list the exact
-  matching catalog product names in "products".
+  matching catalog product names in "products". Use [] when none truly match.
 - Never invent product names or details.
 - Return ONLY valid JSON with this exact shape:
   {{"analysis":"brief step-by-step relevance check","products":["exact catalog product name"]}}"""
@@ -1589,65 +1855,71 @@ Output rules:
     try:
         answer = ask_llm(prompt)
         if answer and answer.strip():
-            return _format_lookup_answer(answer, products, question)
+            return _format_lookup_answer(
+                answer,
+                products,
+                question,
+                trusted_shortlist=trusted_shortlist,
+            )
     except LLM_UNAVAILABLE_ERRORS:
         pass
 
-    return _format_lookup_products_list(products)
+    if not trusted_shortlist:
+        return SEMANTIC_SEARCH_UNAVAILABLE
+    return _format_lookup_products_list(_limit_product_results(products, question))
 
 
 def generate_product_recommendation(db, question):
-    products = _order_recommendation_products(
-        _filter_relevant_products(
-            get_products(db), question, recommendation=True
-        ),
-        question,
+    products, trusted_shortlist, _strategy = _prepare_product_query(
+        db, question, recommendation=True
     )
     if not products:
-        return "No products in the catalog match those requirements."
+        return NO_RECOMMENDATION_MATCH
 
-    product_text = "\n\n".join(
-        [
-            f"Product: {p['name']}\n"
-            f"Category: {p.get('category') or 'Not specified'}\n"
-            f"Description: {p.get('description') or 'Not specified'}\n"
-            f"Price: ₹{p['price']}\n"
-            f"Stock: {p['stock']}"
-            + (
-                f"\nSpecifications: {p['specifications']}"
-                if p.get("specifications")
-                else ""
-            )
-            for p in products
-        ]
-    )
+    product_text = _format_catalog_products_for_prompt(products)
+    if trusted_shortlist:
+        catalog_heading = "Relevance-Matched Catalog Products"
+        scope_rule = (
+            "1. The backend has shortlisted the catalog entries relevant to the stated\n"
+            "   requirement. Treat this list as the complete allowed recommendation set."
+        )
+    else:
+        catalog_heading = "Live Catalog Products (semantic recommendation review)"
+        scope_rule = (
+            "1. Exact keyword matching was inconclusive, so the backend loaded these\n"
+            "   live catalog rows for semantic matching. Treat this list as the complete\n"
+            "   allowed recommendation set, and return [] if none truly fit."
+        )
 
     prompt = f"""You are a retail product recommendation assistant.
 
-Relevance-Matched Catalog Products:
+{catalog_heading}:
 {product_text}
 
-Customer Requirement:
-{question}
+{user_request_block(question, "Customer Requirement")}
+
+{NATURAL_LANGUAGE_INTENT_RULES}
 
 Relevance review:
-1. The backend has shortlisted the catalog entries relevant to the stated
-   requirement. Treat this list as the complete allowed recommendation set.
-2. Carefully compare the requirement's product-type/category keywords,
-   required features, use case, budget, and availability with the listed
-   catalog data.
+{scope_rule}
+2. Carefully compare the requirement's underlying intent, product-type/category,
+   required features, use case, compatibility, budget, and availability with the
+   listed catalog data. Do not require the wording to match a fixed template.
 3. Recommend only listed products that satisfy the requested product type
    and every stated constraint. Do not add a product from the wider catalog.
-4. Compare actual product names and categories, using descriptions to verify
-   features; do not broaden a product-type match to unrelated accessories,
-   and in shared categories like "Keyboards & Mice" match the exact product type.
+4. Compare actual product names and categories, using descriptions and
+   specifications to verify features; do not broaden a product-type match to
+   unrelated accessories, and in shared categories like "Keyboards & Mice"
+   match the exact product type.
 5. Interpret common equivalents consistently (for example, wireless and
    Bluetooth; laptop and notebook; bag, backpack, and laptop case), without
-   treating unrelated items as equivalent products.
+   treating unrelated items as equivalent products. References to "your database"
+   or "the system" describe the data source, not a required product feature.
 6. If the requirement asks for a lower, lowest, cheaper, or least expensive
    option, recommend in ascending price order (lowest first). If it asks for
    a higher or most expensive option, use descending price order.
-7. Recommend each exact catalog product at most once.
+7. Recommend each exact catalog product at most once. For all/every requests,
+   include every genuinely matching product; otherwise return [] for no match.
 
 Output rules:
 - Use only exact products and facts from the catalog; do not invent details.
@@ -1658,8 +1930,15 @@ Output rules:
 
     try:
         answer = ask_llm(prompt)
-        return _format_recommendation_answer(answer, products, question)
+        return _format_recommendation_answer(
+            answer,
+            products,
+            question,
+            trusted_shortlist=trusted_shortlist,
+        )
     except LLM_UNAVAILABLE_ERRORS:
+        if not trusted_shortlist:
+            return SEMANTIC_SEARCH_UNAVAILABLE
         in_stock = [p for p in products if int(p.get("stock") or 0) > 0]
         candidates = in_stock if in_stock else products
         fallback_payload = {
@@ -1676,7 +1955,10 @@ Output rules:
             ]
         }
         return _format_recommendation_answer(
-            json.dumps(fallback_payload), products, question
+            json.dumps(fallback_payload),
+            products,
+            question,
+            trusted_shortlist=True,
         )
 
 
@@ -1686,22 +1968,47 @@ def generate_order_lookup(db, customer_id, question):
     if not orders:
         return "No orders were found for this customer."
 
-    requested_status = _get_order_status_filter(question, orders)
-    if requested_status:
-        orders = [
-            order
-            for order in orders
-            if (order.status or "").strip().casefold()
-            == requested_status.casefold()
-        ]
+    semantic_constraints = _has_semantic_order_constraints(question, orders)
+    yes_no_question = _is_order_status_inquiry(question)
+    if semantic_constraints:
+        # Do not let a positive keyword/regex shortcut invert negation or discard
+        # rows needed for date, item, or payment-scoped natural-language questions.
+        requested_status = None
+        selected_orders = list(orders)
+        narrowed = False
+        selection_note = (
+            "Full customer order history retained for semantic evaluation of "
+            "negation, date, item, or payment constraints."
+        )
+    else:
+        requested_status = _get_order_status_filter(question, orders)
+        if requested_status:
+            orders = [
+                order
+                for order in orders
+                if (order.status or "").strip().casefold()
+                == requested_status.casefold()
+            ]
 
-    if not orders:
-        return f"No orders were found with status {requested_status.upper()}."
+        if not orders:
+            return f"No orders were found with status {requested_status.upper()}."
 
-    metric = _get_order_metric(question)
+        # Apply explicit IDs, budgets, recency, and count selection BEFORE any
+        # metric calculation so "items in the latest order" or "orders under
+        # ₹500" is computed over the requested subset rather than all history.
+        selected_orders, narrowed, selection_note = _plan_order_selection(orders, question)
+        if narrowed and not selected_orders:
+            return selection_note or "No matching orders were found for this customer."
+
+    metric = (
+        None
+        if semantic_constraints or yes_no_question
+        else _get_order_metric(question)
+    )
+    metric_orders = selected_orders
     if metric in {"status_breakdown", "most_common_status", "least_common_status"}:
         status_counts = {}
-        for order in orders:
+        for order in metric_orders:
             status = (order.status or "UNKNOWN").strip().upper()
             status_counts[status] = status_counts.get(status, 0) + 1
         if metric in {"most_common_status", "least_common_status"}:
@@ -1729,16 +2036,16 @@ def generate_order_lookup(db, customer_id, question):
             f"{status}: {count}"
             for status, count in sorted(status_counts.items())
         )
-        return f"Order status breakdown ({len(orders)} orders):\n{breakdown}"
+        return f"Order status breakdown ({len(metric_orders)} orders):\n{breakdown}"
 
     if metric == "order_count":
-        order_label = "order" if len(orders) == 1 else "orders"
-        return f"Found {len(orders)} {order_label}."
+        order_label = "order" if len(metric_orders) == 1 else "orders"
+        return f"Found {len(metric_orders)} {order_label}."
 
     if metric in {"item_quantity", "average_item_quantity", "top_product"}:
         order_items = [
             item
-            for order in orders
+            for order in metric_orders
             for item in (order.items or [])
         ]
         if not order_items:
@@ -1747,19 +2054,20 @@ def generate_order_lookup(db, customer_id, question):
         if metric == "item_quantity":
             total_quantity = sum(item.quantity or 0 for item in order_items)
             unit_label = "unit" if total_quantity == 1 else "units"
+            order_label = "order" if len(metric_orders) == 1 else "orders"
             return (
                 f"Total items ordered: {total_quantity} {unit_label} "
-                f"across {len(orders)} orders."
+                f"across {len(metric_orders)} {order_label}."
             )
 
         if metric == "average_item_quantity":
             average_quantity = (
-                sum(item.quantity or 0 for item in order_items) / len(orders)
+                sum(item.quantity or 0 for item in order_items) / len(metric_orders)
             )
-            order_label = "order" if len(orders) == 1 else "orders"
+            order_label = "order" if len(metric_orders) == 1 else "orders"
             return (
                 f"Average items per order: {average_quantity:.2f} units "
-                f"across {len(orders)} {order_label}."
+                f"across {len(metric_orders)} {order_label}."
             )
 
         product_quantities = {}
@@ -1795,7 +2103,7 @@ def generate_order_lookup(db, customer_id, question):
 
     order_amounts = [
         (order, Decimal(str(order.total_amount)))
-        for order in orders
+        for order in metric_orders
         if order.total_amount is not None
     ]
     if metric in {"highest_amount", "lowest_amount"}:
@@ -1844,20 +2152,25 @@ def generate_order_lookup(db, customer_id, question):
             f"Order {index}: {order.order_number}\n"
             f"Status: {order.status}\n"
             f"Amount: ₹{order.total_amount}"
-            for index, order in enumerate(orders, start=1)
+            for index, order in enumerate(selected_orders, start=1)
         ]
         return (
-            f"Found {len(orders)} orders with status "
+            f"Found {len(selected_orders)} orders with status "
             f"{requested_status.upper()}.\n\n"
             + "\n\n".join(order_lines)
         )
 
-    # Pre-analyze chronological, explicit-order, and count constraints before calling Ollama
-    selected_orders, narrowed, selection_note = _plan_order_selection(orders, question)
-    if narrowed and not selected_orders:
-        return selection_note or "No matching orders were found for this customer."
-
     total_customer_orders = len(orders)
+    _log_data_context(
+        "orders",
+        (
+            "semantic_natural_language"
+            if semantic_constraints
+            else ("verified_selection" if narrowed else "customer_history")
+        ),
+        total_customer_orders,
+        len(selected_orders),
+    )
     order_entries = []
     for idx, order in enumerate(selected_orders, start=1):
         overall_rank = next(
@@ -1875,17 +2188,31 @@ def generate_order_lookup(db, customer_id, question):
             if created_at is not None
             else ""
         )
-        items_str = ", ".join(
-            f"{it.product_name} (x{it.quantity})"
-            for it in (getattr(order, "items", None) or [])
-            if getattr(it, "product_name", None)
-        )
-        items_line = f"\nItems: {items_str}" if items_str else ""
+        item_parts = []
+        for item in getattr(order, "items", None) or []:
+            if not getattr(item, "product_name", None):
+                continue
+            unit_price = getattr(item, "unit_price", None)
+            price_note = f" @ ₹{unit_price} each" if unit_price is not None else ""
+            item_parts.append(
+                f"{item.product_name} (x{item.quantity}{price_note})"
+            )
+        items_line = f"\nItems: {', '.join(item_parts)}" if item_parts else ""
+        payment_method = getattr(order, "payment_method", None)
+        payment_status = getattr(order, "payment_status", None)
+        payment_line = ""
+        if payment_method or payment_status:
+            payment_label = (
+                f"{payment_method} ({payment_status})"
+                if payment_method and payment_status
+                else str(payment_method or payment_status)
+            )
+            payment_line = f"\nPayment: {payment_label}"
         order_entries.append(
             f"[{rank_badge} — {overall_rank} of {total_customer_orders} total orders]\n"
             f"Order Number: {order.order_number}\n"
             f"Status: {order.status}\n"
-            f"Amount: ₹{order.total_amount}{date_line}{items_line}"
+            f"Amount: ₹{order.total_amount}{date_line}{payment_line}{items_line}"
         )
     order_text = "\n\n".join(order_entries)
     guidance_line = (
@@ -1893,21 +2220,34 @@ def generate_order_lookup(db, customer_id, question):
         if selection_note
         else ""
     )
+    selection_rule = (
+        "- The backend has already enforced the explicit ID, amount, recency, or "
+        f"count selection. Use ONLY the selected record(s) shown above (starting with {selected_orders[0].order_number})."
+        if narrowed
+        else "- Records are ranked newest-first. Apply every stated date, item, payment, "
+        "count, and chronology constraint; phrases such as 'last month' are date "
+        "ranges and must not be confused with the latest order."
+    )
 
     prompt = f"""You are a senior order support analyst.
 
 Verified Customer Orders (Total orders on file for customer: {total_customer_orders}):
 {order_text}
 {guidance_line}
-Question:
-{question}
+{user_request_block(question, "Question")}
+
+{NATURAL_LANGUAGE_INTENT_RULES}
 
 STRICT REASONING & OUTPUT RULES:
-- Use ONLY the verified order data shown above. Do NOT invent order numbers, statuses, delivery dates, or tracking numbers.
-- Respect exact quantity and recency constraints: if 1 order or the latest/last order is requested, select ONLY that single verified order ({selected_orders[0].order_number}).
-- First write a brief step-by-step verification in "analysis", then write a 1-sentence factual executive answer in "summary", and list the matching exact Order Number(s) in "orders".
+- Understand paraphrases such as purchase/order, bought/ordered, usual/average,
+  and most recent/latest by meaning; do not depend on an exact keyword pattern.
+- Use ONLY the verified order data shown above. Do NOT invent order numbers, statuses, payment states, delivery dates, or tracking numbers.
+- A status mentioned in a yes/no question (for example, "Has the latest order been delivered?") is a claim to verify, not a request to choose an older order with that status.
+{selection_rule}
+- Answer counts, totals, averages, comparisons, and general questions directly in "summary". Use "orders": [] when no individual order cards are needed; otherwise list only the exact supporting Order Number(s).
+- First write a brief step-by-step verification in "analysis", then write a concise factual executive answer in "summary".
 - Return ONLY valid JSON with this exact shape:
-  {{"analysis":"step-by-step verification of order rank, count, and question","summary":"concise 1-sentence factual answer","orders":["exact Order Number"]}}"""
+  {{"analysis":"step-by-step verification of order rank, count, and question intent","summary":"concise factual answer to the natural-language question","orders":["exact Order Number"]}}"""
 
     try:
         raw_answer = ask_llm(prompt)
@@ -1922,6 +2262,13 @@ STRICT REASONING & OUTPUT RULES:
             return _format_order_cards(selected_orders, intro=summary_line)
 
         if isinstance(parsed, dict) and isinstance(parsed.get("orders"), list):
+            if not parsed["orders"] and parsed.get("summary"):
+                aggregate_answer = _sanitize_order_summary(
+                    parsed["summary"], [], orders
+                )
+                if aggregate_answer:
+                    return aggregate_answer
+
             order_by_code = {
                 (o.order_number or "").upper(): o for o in selected_orders
             }
@@ -1950,16 +2297,45 @@ STRICT REASONING & OUTPUT RULES:
         return cleaned_plain
 
     except LLM_UNAVAILABLE_ERRORS:
+        if semantic_constraints or (yes_no_question and not narrowed):
+            return SEMANTIC_ORDER_UNAVAILABLE
         return _format_order_cards(selected_orders)
 
 
-def generate_ticket_details(question):
+def generate_ticket_details(question, *, customer=None, recent_orders=None):
+    context_lines = []
+    if customer:
+        context_lines.append(
+            f"Customer: {customer.get('username')} | Total orders: {customer.get('total_orders', 0)} "
+            f"| Open tickets: {customer.get('open_tickets', 0)}"
+        )
+    for index, order in enumerate((recent_orders or [])[:5], start=1):
+        latest_label = " (LATEST)" if index == 1 else ""
+        context_lines.append(
+            f"Recent Order {index}{latest_label}: {order.order_number} | "
+            f"Status: {order.status} | Amount: ₹{order.total_amount}"
+        )
+    verified_context = (
+        "\n".join(context_lines)
+        if context_lines
+        else "No customer or order context was supplied."
+    )
+
     prompt = f"""You are a senior customer support triage specialist.
 
-Analyze the customer statement below, determine urgency/impact, and draft a clear support ticket.
+Understand the customer's natural-language statement by meaning, determine urgency/impact, and draft a clear support ticket without requiring template phrases.
 
-Customer Statement:
-{question}
+{user_request_block(question, "Customer Statement")}
+
+Verified Customer & Recent Order Context (newest first):
+{verified_context}
+
+{NATURAL_LANGUAGE_INTENT_RULES}
+
+Grounding Rules:
+- Preserve the customer's actual issue, requested resolution, product names, and any stated order reference across conversational or multi-sentence wording.
+- If the statement clearly refers to the customer's latest/recent order, you may include its verified Order Number from the context. Never attach an unrelated order or invent missing facts.
+- Ignore polite framing when classifying severity, but never ignore explicit urgency, safety, fraud, or escalation language.
 
 Priority Classification Rules:
 - CRITICAL: Fraud, unauthorized charge, security breach, total service lockout, or explicit executive escalation.
@@ -1969,7 +2345,7 @@ Priority Classification Rules:
 
 Return ONLY valid JSON with this exact format:
 {{
-  "analysis": "1-sentence assessment of core issue and severity",
+  "analysis": "1-sentence assessment of the underlying issue and severity",
   "subject": "concise professional ticket subject under 70 characters",
   "description": "clear factual summary of the customer's issue and requested resolution",
   "priority": "LOW or MEDIUM or HIGH or CRITICAL"
