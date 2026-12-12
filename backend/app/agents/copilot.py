@@ -1,5 +1,7 @@
 import time
 
+from app.core.request_context import AI_APP_CTX, AI_FEATURE_CTX
+
 from app.agents.tools import (
     get_customer_summary,
     get_latest_order,
@@ -23,6 +25,12 @@ class SupportCopilot:
     @staticmethod
     def assistant(db, request):
         feature = request.feature
+        if feature in ("order_lookup", "product_lookup", "product_recommendation", "create_ticket"):
+            AI_APP_CTX.set("storefront")
+            AI_FEATURE_CTX.set(f"storefront:{feature}")
+        else:
+            AI_APP_CTX.set("support")
+            AI_FEATURE_CTX.set(f"support:{feature}")
 
         if request.feature == "create_ticket":
 
@@ -57,6 +65,8 @@ class SupportCopilot:
 
     @staticmethod
     def handle(db, customer_id, ticket_id, question):
+        AI_APP_CTX.set("support")
+        AI_FEATURE_CTX.set("support-copilot")
 
         question = question.lower()
 
