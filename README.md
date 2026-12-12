@@ -8,7 +8,7 @@ Full-stack AI-assisted electronics commerce storefront, customer support workspa
 - **Support Executive Workspace (`/support`)** — Customer ticket triage, threaded conversations, status/priority management, and AI-assisted reply drafting.
 - **Admin Operations Suite (`/admin`)** — Revenue & fulfillment analytics, product inventory CRUD + studio image uploads, order lifecycle fulfillment, and customer directory management.
 - **Neon Serverless PostgreSQL Ready** — Configured with `psycopg` v3, automatic TLS (`sslmode=require` on `*.neon.tech`), `NullPool` + `prepare_threshold=None` for PgBouncer pooled serverless connections, and `DATABASE_URL_UNPOOLED` support for direct Alembic schema migrations.
-- **Groq Cloud LLM Integration** — Uses OpenAI-compatible `/chat/completions` (`https://api.groq.com/openai/v1`, `llama-3.3-70b-versatile`) in cloud/Vercel deployments and falls back smoothly to deterministic catalog responses when offline.
+- **Groq Cloud LLM Integration** — Uses OpenAI-compatible `/chat/completions` (`https://api.groq.com/openai/v1`, `qwen/qwen3.8-27b`) in cloud/Vercel deployments and falls back smoothly to deterministic catalog responses when offline.
 
 ---
 

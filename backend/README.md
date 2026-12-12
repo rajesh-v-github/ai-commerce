@@ -21,7 +21,7 @@ On Vercel (`VERCEL=1`), the service skips `localhost` Ollama probes and calls th
 ```env
 AI_FALLBACK_BASE_URL=https://api.groq.com/openai/v1
 AI_FALLBACK_API_KEY=<your-groq-api-key>
-AI_FALLBACK_MODEL=llama-3.3-70b-versatile
+AI_FALLBACK_MODEL=qwen/qwen3.8-27b
 ```
 
 ## Running Tests
