@@ -19,7 +19,7 @@ function CartPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="sg-container py-4">
+    <div className="og-container py-4">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <h1 className="fs-2 fw-bold">Shopping Cart</h1>
@@ -47,7 +47,7 @@ function CartPage() {
       ))}
 
       {lines.length === 0 ? (
-        <div className="sg-panel text-center py-5 mb-5">
+        <div className="og-panel text-center py-5 mb-5">
           <i
             className="bi bi-cart-x text-muted"
             style={{ fontSize: "46px" }}
@@ -56,13 +56,13 @@ function CartPage() {
           <p className="text-muted mt-1 mb-4">
             Add laptops, audio gear, or workspace accessories to get started.
           </p>
-          <Link to="/" className="sg-btn-primary">
-            Explore SoranoGear
+          <Link to="/" className="og-btn-primary">
+            Explore OfficeGear
           </Link>
         </div>
       ) : (
-        <div className="sg-two-col-layout">
-          <div className="sg-panel">
+        <div className="og-two-col-layout">
+          <div className="og-panel">
             {lines.map((line) => (
               <div
                 key={line.product_id}
@@ -100,7 +100,7 @@ function CartPage() {
                 </div>
 
                 <div className="d-flex align-items-center gap-3">
-                  <div className="sg-qty-stepper">
+                  <div className="og-qty-stepper">
                     <button
                       type="button"
                       onClick={() =>
@@ -138,7 +138,7 @@ function CartPage() {
             ))}
           </div>
 
-          <aside className="sg-panel">
+          <aside className="og-panel">
             <h2 className="fs-5 fw-bold mb-3">Order Summary</h2>
 
             {amountToFreeShipping > 0 ? (
@@ -181,7 +181,7 @@ function CartPage() {
 
             <button
               type="button"
-              className="sg-btn-primary w-100 mb-2"
+              className="og-btn-primary w-100 mb-2"
               disabled={lines.some((l) => l.quantity <= 0)}
               onClick={() => navigate("/checkout")}
             >

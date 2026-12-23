@@ -2,7 +2,7 @@
 
 ## Summary
 
-This release transitions **SoranoGear** _(powered by SoranoTech)_ from a local-only SQLite + Ollama setup to a production cloud architecture running on **Vercel**, **Neon Serverless PostgreSQL**, and **Groq Cloud AI (`llama-3.3-70b-versatile`)**, while preserving full local development compatibility:
+This release transitions **OfficeGear** from a local-only SQLite + Ollama setup to a production cloud architecture running on **Vercel**, **Neon Serverless PostgreSQL**, and **Groq Cloud AI (`llama-3.3-70b-versatile`)**, while preserving full local development compatibility:
 
 1. **Unified Full-Stack Cloud Deployment & Git Auto-Deploy (`vercel.json`, `api/index.py`)** serving the Storefront (`/`), Admin Command Center (`/admin`), Support Workspace (`/support`), and FastAPI backend (`/api/*`, `/api/docs`) under a single Vercel project with automatic GitHub CI/CD on pushes to `main`.
 2. **Neon Serverless PostgreSQL Architecture & Consolidated Cloud Bootstrap (`db.py`, `bootstrap_dataset.py`, `neon_cloud_migration.sql`)** with serverless connection-pooler best practices, automatic non-zero order reconciliation, PostgreSQL user-to-order auto-sync triggers, and complete removal of legacy standalone `seed_*.py` scripts.
@@ -32,7 +32,7 @@ No database dumps containing credentials, `.env` files, or API keys are committe
   - Enabled SQLAlchemy `NullPool` with `prepare_threshold=None` automatically on Vercel Serverless (`VERCEL=1`) and Neon PgBouncer `-pooler` endpoints to prevent connection exhaustion and prepared-statement collisions.
   - Added `DATABASE_URL_UNPOOLED` support in Alembic (`migrations/env.py`) for running direct schema migrations alongside pooled runtime traffic.
 - **Consolidated Cloud Dataset Bootstrap & Non-Zero Order Reconciliation (`backend/app/database/bootstrap_dataset.py`, `backend/sql/neon_cloud_migration.sql`):**
-  - Preserved 100% of baseline accounts, 15 SoranoGear hardware products (`SG-*` SKUs and studio assets), 30 historical orders (`ORD-001`–`ORD-030`), and 24 support tickets in `app.database.bootstrap_dataset` (`provision_cloud_database()`) and an idempotent SQL migration script (`backend/sql/neon_cloud_migration.sql`) with PostgreSQL `SERIAL` sequence synchronization.
+  - Preserved 100% of baseline accounts, 15 OfficeGear hardware products (`OG-*` SKUs and studio assets), 30 historical orders (`ORD-001`–`ORD-030`), and 24 support tickets in `app.database.bootstrap_dataset` (`provision_cloud_database()`) and an idempotent SQL migration script (`backend/sql/neon_cloud_migration.sql`) with PostgreSQL `SERIAL` sequence synchronization.
   - Added `reconcile_missing_order_items()` to ensure every historical order has realistic `OrderItem` rows, accurate GST/subtotal/total calculations (eliminating `₹0.00` order totals), and `OrderStatusHistory` entries, using lock-free `ALTER TABLE IF EXISTS ... ADD COLUMN IF NOT EXISTS` statements on PostgreSQL.
   - Deleted all standalone legacy seeder scripts (`backend/seed_users.py`, `backend/seed_prodcuts.py`, `backend/seed_orders_and_tickets.py`) and replaced `test_demo_order_seeding.py` with `test_order_item_reconciliation.py`.
 - **Neon CLI Project Configuration (`.neon`, `neon.ts`, `neon-functions/hello/index.mjs`):**
@@ -67,7 +67,7 @@ No database dumps containing credentials, `.env` files, or API keys are committe
 - **Frontend Static Analysis & Production Build:**
   - `npm --prefix frontend run lint` — **0 errors, 0 warnings**
   - `npm run build` — **Succeeded cleanly**
-- **Live Cloud Verification (`https://soranogear-ai-commerce.vercel.app`):**
+- **Live Cloud Verification (`https://officegear-ai-commerce.vercel.app`):**
   - `GET /api/health` returned `{"status": "ok", "database": "neon_postgresql", "ai_provider": "groq_openai_compatible"}`.
   - `GET /api/docs` served the interactive FastAPI Swagger UI.
   - Verified live Storefront (`/product/*`, `/cart`, `/checkout`), Admin Command Center (`/admin`), Support Workspace (`/support` Copilot lookups & recommendations via Groq `llama-3.3-70b-versatile`), and non-zero historical order confirmations (`ORD-001`, `ORD-002`) backed by Neon Serverless PostgreSQL.

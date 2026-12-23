@@ -25,8 +25,8 @@ function ProductCard({ product }) {
   };
 
   return (
-    <article className="sg-product-card">
-      <Link to={`/product/${product.id}`} className="sg-product-media">
+    <article className="og-product-card">
+      <Link to={`/product/${product.id}`} className="og-product-media">
         <img
           src={product.image_url}
           alt={product.name}
@@ -34,39 +34,39 @@ function ProductCard({ product }) {
           onError={handleProductImageError}
         />
         {product.is_out_of_stock ? (
-          <span className="sg-stock-pill sg-stock-out">Out of Stock</span>
+          <span className="og-stock-pill og-stock-out">Out of Stock</span>
         ) : product.is_low_stock ? (
-          <span className="sg-stock-pill sg-stock-low">
+          <span className="og-stock-pill og-stock-low">
             Only {product.stock} left
           </span>
         ) : (
-          <span className="sg-stock-pill sg-stock-in">In Stock</span>
+          <span className="og-stock-pill og-stock-in">In Stock</span>
         )}
       </Link>
 
-      <div className="sg-product-body">
-        <div className="sg-product-meta">
+      <div className="og-product-body">
+        <div className="og-product-meta">
           <span>{product.category}</span>
-          <span className="sg-product-brand">{product.brand}</span>
+          <span className="og-product-brand">{product.brand}</span>
         </div>
 
-        <Link to={`/product/${product.id}`} className="sg-product-title">
+        <Link to={`/product/${product.id}`} className="og-product-title">
           {product.name}
         </Link>
 
-        <p className="sg-product-desc">
+        <p className="og-product-desc">
           {product.description || "Engineered for dependable everyday performance."}
         </p>
 
-        <div className="sg-product-footer">
-          <div className="sg-product-price">
+        <div className="og-product-footer">
+          <div className="og-product-price">
             {formatINR(product.price)}
             <small>Incl. all taxes</small>
           </div>
 
           <button
             type="button"
-            className="sg-add-btn"
+            className="og-add-btn"
             disabled={product.is_out_of_stock}
             onClick={handleQuickAdd}
           >

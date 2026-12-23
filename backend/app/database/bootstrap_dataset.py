@@ -420,7 +420,7 @@ def reconcile_missing_order_items(db: Session, rng: random.Random) -> int:
                     changed_by_user_id=order.customer_id,
                     old_status=None,
                     new_status=(order.status or "PROCESSING").upper(),
-                    note="Historical order imported into SoranoGear fulfillment ledger",
+                    note="Historical order imported into OfficeGear fulfillment ledger",
                     changed_at=order.created_at or now,
                 )
             )
@@ -546,8 +546,8 @@ def provision_cloud_database(target_engine: Engine = engine) -> dict[str, int]:
             db.add(
                 User(
                     username="support1",
-                    full_name="SoranoGear Support Executive",
-                    email="support1@soranotech.com",
+                    full_name="OfficeGear Support Executive",
+                    email="support1@officegear.example.com",
                     password_hash=shared_hash,
                     role="support",
                     is_active=True,

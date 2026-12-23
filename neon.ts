@@ -8,7 +8,7 @@ export default defineConfig({
   aiGateway: true,
   functions: {
     hello: {
-      name: "SoranoGear Edge Health",
+      name: "OfficeGear Edge Health",
       source: "./neon-functions/hello/index.mjs",
       bundler: "none",
     },

@@ -131,15 +131,15 @@ function StoreHomePage() {
   const showHero = !selectedCategory && !urlQuery;
 
   return (
-    <div className="sg-container">
+    <div className="og-container">
       {showHero && (
         <>
-          <section className="sg-hero" aria-label="Featured Hardware">
-            <div className="sg-hero-card">
+          <section className="og-hero" aria-label="Featured Hardware">
+            <div className="og-hero-card">
               <div>
-                <span className="sg-hero-eyebrow">
+                <span className="og-hero-eyebrow">
                   <i className="bi bi-lightning-charge-fill"></i>
-                  SORANOGEAR FLAGSHIP COLLECTION
+                  OFFICEGEAR FLAGSHIP COLLECTION
                 </span>
                 <h1>
                   Precision Hardware for Modern Work &amp; Play.
@@ -149,10 +149,10 @@ function StoreHomePage() {
                   to noise-cancelling wireless audio and tactile mechanical
                   keyboards—engineered to elevate every desk.
                 </p>
-                <div className="sg-hero-cta">
+                <div className="og-hero-cta">
                   <button
                     type="button"
-                    className="sg-btn-primary"
+                    className="og-btn-primary"
                     onClick={() =>
                       catalogRef.current?.scrollIntoView({ behavior: "smooth" })
                     }
@@ -162,7 +162,7 @@ function StoreHomePage() {
                   </button>
                   <button
                     type="button"
-                    className="sg-btn-ghost"
+                    className="og-btn-ghost"
                     onClick={() => updateUrlFilters("Laptops", "")}
                   >
                     Explore Laptops
@@ -170,53 +170,53 @@ function StoreHomePage() {
                 </div>
               </div>
 
-              <div className="sg-hero-visual">
-                <Link to="/?category=Laptops" className="sg-hero-tile">
+              <div className="og-hero-visual">
+                <Link to="/?category=Laptops" className="og-hero-tile">
                   <img
                     src="/product-images/laptop-pro-14.jpg"
                     alt="Laptop Pro 14"
                     onError={handleProductImageError}
                   />
-                  <div className="sg-hero-tile-caption">
+                  <div className="og-hero-tile-caption">
                     <span>Pro Laptops</span>
                     <span>From ₹49,999 →</span>
                   </div>
                 </Link>
-                <Link to="/?category=Audio" className="sg-hero-tile">
+                <Link to="/?category=Audio" className="og-hero-tile">
                   <img
                     src="/product-images/wireless-earbuds.jpg"
                     alt="Wireless Audio"
                     onError={handleProductImageError}
                   />
-                  <div className="sg-hero-tile-caption">
+                  <div className="og-hero-tile-caption">
                     <span>ANC Audio</span>
                     <span>From ₹2,499 →</span>
                   </div>
                 </Link>
                 <Link
                   to="/?category=Gaming+Accessories"
-                  className="sg-hero-tile"
+                  className="og-hero-tile"
                 >
                   <img
                     src="/product-images/mechanical-keyboard.jpg"
                     alt="Mechanical Keyboards"
                     onError={handleProductImageError}
                   />
-                  <div className="sg-hero-tile-caption">
+                  <div className="og-hero-tile-caption">
                     <span>Gaming Gear</span>
                     <span>From ₹1,499 →</span>
                   </div>
                 </Link>
                 <Link
                   to="/?category=Monitors+%26+Displays"
-                  className="sg-hero-tile"
+                  className="og-hero-tile"
                 >
                   <img
                     src="/product-images/monitor-24.svg"
                     alt="IPS Monitors"
                     onError={handleProductImageError}
                   />
-                  <div className="sg-hero-tile-caption">
+                  <div className="og-hero-tile-caption">
                     <span>IPS Displays</span>
                     <span>₹9,999 →</span>
                   </div>
@@ -225,9 +225,9 @@ function StoreHomePage() {
             </div>
           </section>
 
-          <section className="sg-trust-strip" aria-label="Store highlights">
-            <div className="sg-trust-item">
-              <span className="sg-trust-icon">
+          <section className="og-trust-strip" aria-label="Store highlights">
+            <div className="og-trust-item">
+              <span className="og-trust-icon">
                 <i className="bi bi-box-seam"></i>
               </span>
               <div>
@@ -235,8 +235,8 @@ function StoreHomePage() {
                 <span>Real-time warehouse inventory</span>
               </div>
             </div>
-            <div className="sg-trust-item">
-              <span className="sg-trust-icon">
+            <div className="og-trust-item">
+              <span className="og-trust-icon">
                 <i className="bi bi-truck"></i>
               </span>
               <div>
@@ -244,17 +244,17 @@ function StoreHomePage() {
                 <span>On all orders ₹1,999 and above</span>
               </div>
             </div>
-            <div className="sg-trust-item">
-              <span className="sg-trust-icon">
+            <div className="og-trust-item">
+              <span className="og-trust-icon">
                 <i className="bi bi-headset"></i>
               </span>
               <div>
-                <strong>SoranoTech Support</strong>
+                <strong>OfficeGear Support</strong>
                 <span>Dedicated executive care team</span>
               </div>
             </div>
-            <div className="sg-trust-item">
-              <span className="sg-trust-icon">
+            <div className="og-trust-item">
+              <span className="og-trust-icon">
                 <i className="bi bi-shield-check"></i>
               </span>
               <div>
@@ -266,18 +266,18 @@ function StoreHomePage() {
 
           {categories.length > 0 && (
             <section className="mb-4">
-              <div className="sg-section-header">
+              <div className="og-section-header">
                 <div>
                   <h2>Shop by Category</h2>
                   <p>Explore {categories.length} specialized hardware categories</p>
                 </div>
               </div>
-              <div className="sg-category-grid">
+              <div className="og-category-grid">
                 {categories.map((cat) => (
                   <button
                     key={cat.name}
                     type="button"
-                    className={`sg-category-card ${
+                    className={`og-category-card ${
                       selectedCategory === cat.name ? "active" : ""
                     }`}
                     onClick={() => updateUrlFilters(cat.name, urlQuery)}
@@ -288,7 +288,7 @@ function StoreHomePage() {
                       loading="lazy"
                       onError={handleProductImageError}
                     />
-                    <div className="sg-category-card-body">
+                    <div className="og-category-card-body">
                       <strong>{cat.name}</strong>
                       <small>
                         {cat.product_count}{" "}
@@ -305,14 +305,14 @@ function StoreHomePage() {
       )}
 
       <section ref={catalogRef} className="pt-3">
-        <div className="sg-section-header">
+        <div className="og-section-header">
           <div>
             <h2>
               {selectedCategory
                 ? selectedCategory
                 : urlQuery
                   ? `Search Results for "${urlQuery}"`
-                  : "All SoranoGear Products"}
+                  : "All OfficeGear Products"}
             </h2>
             <p>
               {loading
@@ -339,8 +339,8 @@ function StoreHomePage() {
         </div>
 
         {/* Interactive Discovery & Filtering Toolbar */}
-        <div className="sg-catalog-toolbar">
-          <div className="sg-toolbar-filters">
+        <div className="og-catalog-toolbar">
+          <div className="og-toolbar-filters">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -350,7 +350,7 @@ function StoreHomePage() {
             >
               <input
                 type="search"
-                className="sg-filter-input"
+                className="og-filter-input"
                 placeholder="Filter by keyword..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
@@ -361,7 +361,7 @@ function StoreHomePage() {
             </form>
 
             <select
-              className="sg-filter-select"
+              className="og-filter-select"
               aria-label="Filter by category"
               value={selectedCategory}
               onChange={(e) => updateUrlFilters(e.target.value, urlQuery)}
@@ -375,7 +375,7 @@ function StoreHomePage() {
             </select>
 
             <select
-              className="sg-filter-select"
+              className="og-filter-select"
               aria-label="Filter by brand"
               value={brandFilter}
               onChange={(e) => setBrandFilter(e.target.value)}
@@ -389,7 +389,7 @@ function StoreHomePage() {
             </select>
 
             <select
-              className="sg-filter-select"
+              className="og-filter-select"
               aria-label="Budget ceiling"
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
@@ -401,7 +401,7 @@ function StoreHomePage() {
               <option value="50000">Under ₹50,000</option>
             </select>
 
-            <label className="sg-stock-check">
+            <label className="og-stock-check">
               <input
                 type="checkbox"
                 checked={inStockOnly}
@@ -412,12 +412,12 @@ function StoreHomePage() {
           </div>
 
           <div className="d-flex align-items-center gap-2">
-            <label htmlFor="sg-sort" className="small text-muted fw-semibold">
+            <label htmlFor="og-sort" className="small text-muted fw-semibold">
               Sort:
             </label>
             <select
-              id="sg-sort"
-              className="sg-filter-select"
+              id="og-sort"
+              className="og-filter-select"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
             >
@@ -446,10 +446,10 @@ function StoreHomePage() {
         {loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" role="status"></div>
-            <p className="text-muted mt-2">Loading SoranoGear catalog...</p>
+            <p className="text-muted mt-2">Loading OfficeGear catalog...</p>
           </div>
         ) : products.length === 0 ? (
-          <div className="sg-panel text-center py-5 mb-5">
+          <div className="og-panel text-center py-5 mb-5">
             <i
               className="bi bi-search text-muted"
               style={{ fontSize: "38px" }}
@@ -461,14 +461,14 @@ function StoreHomePage() {
             </p>
             <button
               type="button"
-              className="sg-btn-primary"
+              className="og-btn-primary"
               onClick={resetAllFilters}
             >
               Show All Products
             </button>
           </div>
         ) : (
-          <div className="sg-product-grid">
+          <div className="og-product-grid">
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

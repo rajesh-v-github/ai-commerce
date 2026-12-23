@@ -120,7 +120,7 @@ if os.environ.get("VERCEL"):
 
     os.environ.setdefault(
         "JWT_SECRET_KEY",
-        "soranogear-vercel-fallback-secret-override-in-project-env",
+        "officegear-vercel-fallback-secret-override-in-project-env",
     )
 
     candidate_db_url = (

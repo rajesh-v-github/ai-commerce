@@ -52,7 +52,7 @@ export function getStoredUser() {
   if (memoryStore.user) {
     return memoryStore.user;
   }
-  const raw = safeGetItem("sorano_user");
+  const raw = safeGetItem("officegear_user");
   if (!raw) {
     return null;
   }
@@ -87,9 +87,9 @@ export function persistAuthUser(user) {
       memoryStore.role = user.role;
       safeSetItem("role", user.role);
     }
-    safeSetItem("sorano_user", JSON.stringify(user));
+    safeSetItem("officegear_user", JSON.stringify(user));
   } else {
-    safeRemoveItem("sorano_user");
+    safeRemoveItem("officegear_user");
   }
 }
 
@@ -99,5 +99,5 @@ export function clearStoredAuth() {
   memoryStore.user = null;
   safeRemoveItem("token");
   safeRemoveItem("role");
-  safeRemoveItem("sorano_user");
+  safeRemoveItem("officegear_user");
 }

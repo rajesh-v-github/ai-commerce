@@ -89,7 +89,7 @@ class ProductService:
                     product.sku = candidate
                     existing_skus.add(candidate)
                 elif product.id is not None:
-                    fallback_sku = f"SG-PRD-{product.id:04d}"
+                    fallback_sku = f"OG-PRD-{product.id:04d}"
                     if fallback_sku not in existing_skus:
                         product.sku = fallback_sku
                         existing_skus.add(fallback_sku)
@@ -126,7 +126,7 @@ class ProductService:
             "name": product.name,
             "description": product.description or "",
             "category": product.category or "Uncategorized",
-            "brand": product.brand or defaults.get("brand") or "SoranoGear",
+            "brand": product.brand or defaults.get("brand") or "OfficeGear",
             "sku": product.sku,
             "price": float(product.price or 0),
             "stock": stock,
@@ -196,7 +196,7 @@ class ProductService:
             name=name,
             description=(payload.description or "").strip(),
             category=category,
-            brand=(payload.brand.strip() if getattr(payload, "brand", None) and payload.brand.strip() else defaults.get("brand") or "SoranoGear"),
+            brand=(payload.brand.strip() if getattr(payload, "brand", None) and payload.brand.strip() else defaults.get("brand") or "OfficeGear"),
             sku=sku,
             price=Decimal(str(round(float(payload.price), 2))),
             stock=int(payload.stock),
@@ -255,7 +255,7 @@ class ProductService:
             product.category = payload.category.strip()
 
         if payload.brand is not None:
-            product.brand = payload.brand.strip() or "SoranoGear"
+            product.brand = payload.brand.strip() or "OfficeGear"
 
         # Keep serial SKU synchronized with category/product naming convention
         existing_serial_match = (
@@ -269,7 +269,7 @@ class ProductService:
         if not product.sku or category_or_name_changed:
             expected_code = derive_sku_category_code(product.category, product.name)
             current_code_match = (
-                re.match(r"^SG-([A-Z0-9]{3})-\d+$", product.sku or "")
+                re.match(r"^OG-([A-Z0-9]{3})-\d+$", product.sku or "")
             )
             if not current_code_match or current_code_match.group(1) != expected_code:
                 product.sku = ProductService.generate_unique_serial_sku(

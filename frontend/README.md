@@ -1,8 +1,8 @@
-# SoranoGear — Storefront, Executive Admin & AI Support Frontend
+# OfficeGear — Storefront, Executive Admin & AI Support Frontend
 
-Unified React 19 + Vite single-page application delivering three connected experiences on top of the SoranoGear / SoranoTech commerce backend:
+Unified React 19 + Vite single-page application delivering three connected experiences on top of the OfficeGear commerce backend:
 
-1. **SoranoGear Customer Storefront (`/`)** — Public & authenticated e-commerce storefront for browsing electronics & computing gear, managing a persistent cart, completing safe POC mock checkout, and tracking orders.
+1. **OfficeGear Customer Storefront (`/`)** — Public & authenticated e-commerce storefront for browsing electronics & computing gear, managing a persistent cart, completing safe POC mock checkout, and tracking orders.
 2. **Executive-Only Admin Command Center (`/admin`)** — Protected executive dashboard for real-time commerce KPIs, revenue trends, product & inventory management, AI-assisted product description generation, live order fulfillment, and Customer 360° CRM.
 3. **Customer Support Executive Workspace (`/support`)** — The preserved AI-powered support desk featuring Operational Dashboard, Ollama AI Copilot (Order Lookup, Product Lookup, Product Recommendations, Ticket Summary, Create Ticket), Orders, Products, Tickets, and Customers.
 
@@ -31,7 +31,7 @@ Unified React 19 + Vite single-page application delivering three connected exper
 
 | Route | Experience | Access Level |
 |---|---|---|
-| `/` | SoranoGear Storefront Home, Category Grid, Search & Filters | Public, Customer, Support Executive |
+| `/` | OfficeGear Storefront Home, Category Grid, Search & Filters | Public, Customer, Support Executive |
 | `/product/:productId` | Product Detail, Specs, Live Stock Badge & Related Gear | Public, Customer, Support Executive |
 | `/cart` | Shopping Cart, Quantity Controls & Free-Shipping Progress | Public, Customer, Support Executive |
 | `/checkout` | Safe POC Mock Checkout (`MOCK_CARD`, `MOCK_UPI`, `MOCK_COD`) | Public (Guest), Customer, Support Executive |

@@ -104,8 +104,8 @@ function CustomerOrdersPage() {
   };
 
   return (
-    <div className="sg-container py-4 mb-5">
-      <div className="sg-two-col-layout">
+    <div className="og-container py-4 mb-5">
+      <div className="og-two-col-layout">
         <section>
           <div className="d-flex justify-content-between align-items-center mb-3">
             <div>
@@ -120,22 +120,22 @@ function CustomerOrdersPage() {
           </div>
 
           {loading ? (
-            <div className="sg-panel text-center py-5">
+            <div className="og-panel text-center py-5">
               <div className="spinner-border text-primary" role="status"></div>
               <p className="text-muted mt-2">Loading your order history...</p>
             </div>
           ) : orders.length === 0 ? (
-            <div className="sg-panel text-center py-5">
+            <div className="og-panel text-center py-5">
               <i
                 className="bi bi-box-seam text-muted"
                 style={{ fontSize: "40px" }}
               ></i>
               <h2 className="fs-5 fw-bold mt-3">No orders placed yet</h2>
               <p className="text-muted small mt-1 mb-3">
-                Once you place an order on SoranoGear, its status and items will
+                Once you place an order on OfficeGear, its status and items will
                 appear here.
               </p>
-              <Link to="/" className="sg-btn-primary">
+              <Link to="/" className="og-btn-primary">
                 Browse Products
               </Link>
             </div>
@@ -144,7 +144,7 @@ function CustomerOrdersPage() {
               {orders.map((order) => {
                 const isExpanded = expandedOrderId === order.id;
                 return (
-                  <article key={order.id} className="sg-panel">
+                  <article key={order.id} className="og-panel">
                     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
                       <div>
                         <span className="font-monospace fw-bold fs-6 me-2">
@@ -250,7 +250,7 @@ function CustomerOrdersPage() {
           )}
         </section>
 
-        <aside className="sg-panel">
+        <aside className="og-panel">
           <div className="d-flex justify-content-between align-items-center mb-3">
             <h2 className="fs-5 fw-bold mb-0">Account Profile</h2>
             <button

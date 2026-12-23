@@ -1,4 +1,4 @@
-# SoranoGear Backend (FastAPI + SQLAlchemy + Neon PostgreSQL + Groq LLM)
+# OfficeGear Backend (FastAPI + SQLAlchemy + Neon PostgreSQL + Groq LLM)
 
 ## Overview
 

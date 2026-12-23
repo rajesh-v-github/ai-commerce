@@ -154,7 +154,7 @@ def test_admin_dashboard_kpis_product_crud_soft_delete_and_image_upload(api_env)
             "name": "Thunderbolt 4 Dock",
             "description": "12-port aluminum dock.",
             "category": "Computer Accessories",
-            "sku": "SG-DOC-900",
+            "sku": "OG-DOC-900",
             "price": 8999.0,
             "stock": 8,
             "low_stock_threshold": 3,
@@ -300,7 +300,7 @@ def test_auto_serial_sku_generation_on_create_and_category_update(api_env):
     )
     assert created.status_code == 200
     body = created.json()
-    assert body["sku"] == f"SG-AUD-{next_serial:03d}"
+    assert body["sku"] == f"OG-AUD-{next_serial:03d}"
 
     # Updating category updates the 3-letter prefix while preserving its serial number
     updated = client.put(
@@ -309,7 +309,7 @@ def test_auto_serial_sku_generation_on_create_and_category_update(api_env):
         json={"category": "Gaming Accessories"},
     )
     assert updated.status_code == 200
-    assert updated.json()["sku"] == f"SG-GAM-{next_serial:03d}"
+    assert updated.json()["sku"] == f"OG-GAM-{next_serial:03d}"
 
 
 def test_ai_description_generator_falls_back_gracefully_across_all_tones_when_ollama_down(

@@ -53,7 +53,7 @@ function ProductDetailPage() {
 
   if (loading) {
     return (
-      <div className="sg-container py-5 text-center">
+      <div className="og-container py-5 text-center">
         <div className="spinner-border text-primary" role="status"></div>
         <p className="text-muted mt-2">Loading product specifications...</p>
       </div>
@@ -62,14 +62,14 @@ function ProductDetailPage() {
 
   if (error || !product) {
     return (
-      <div className="sg-container py-5">
-        <div className="sg-panel text-center py-5">
+      <div className="og-container py-5">
+        <div className="og-panel text-center py-5">
           <i
             className="bi bi-exclamation-circle text-warning"
             style={{ fontSize: "40px" }}
           ></i>
           <h2 className="fs-4 fw-bold mt-3">{error || "Product unavailable"}</h2>
-          <Link to="/" className="sg-btn-primary mt-3">
+          <Link to="/" className="og-btn-primary mt-3">
             Back to Storefront
           </Link>
         </div>
@@ -106,12 +106,12 @@ function ProductDetailPage() {
   };
 
   return (
-    <div className="sg-container py-4">
+    <div className="og-container py-4">
       <nav aria-label="breadcrumb" className="mb-3">
         <ol className="breadcrumb small mb-0">
           <li className="breadcrumb-item">
             <Link to="/" className="text-decoration-none">
-              SoranoGear
+              OfficeGear
             </Link>
           </li>
           <li className="breadcrumb-item">
@@ -128,8 +128,8 @@ function ProductDetailPage() {
         </ol>
       </nav>
 
-      <div className="sg-detail-grid">
-        <div className="sg-detail-image-card">
+      <div className="og-detail-grid">
+        <div className="og-detail-image-card">
           <img
             src={product.image_url}
             alt={product.name}
@@ -137,7 +137,7 @@ function ProductDetailPage() {
           />
         </div>
 
-        <div className="sg-detail-info">
+        <div className="og-detail-info">
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <span className="badge text-bg-primary bg-opacity-10 text-primary border border-primary-subtle px-3 py-2">
               {product.category}
@@ -188,19 +188,19 @@ function ProductDetailPage() {
 
           <p className="text-secondary mb-3" style={{ lineHeight: 1.7 }}>
             {product.description ||
-              "Precision-crafted technology backed by SoranoTech customer support."}
+              "Precision-crafted technology backed by OfficeGear customer support."}
           </p>
 
           {(parsedSpecs.length > 0 || product.target_audience) && (
-            <div className="sg-spec-list">
+            <div className="og-spec-list">
               {parsedSpecs.map((spec, idx) => (
-                <div key={idx} className="sg-spec-row">
+                <div key={idx} className="og-spec-row">
                   <span className="text-muted fw-semibold">{spec.label}</span>
                   <span className="fw-semibold text-end">{spec.value}</span>
                 </div>
               ))}
               {product.target_audience && (
-                <div className="sg-spec-row">
+                <div className="og-spec-row">
                   <span className="text-muted fw-semibold">Designed For</span>
                   <span className="fw-semibold text-end">
                     {product.target_audience}
@@ -212,7 +212,7 @@ function ProductDetailPage() {
 
           {!product.is_out_of_stock && (
             <div className="d-flex flex-wrap align-items-center gap-3 mt-4">
-              <div className="sg-qty-stepper" aria-label="Select quantity">
+              <div className="og-qty-stepper" aria-label="Select quantity">
                 <button
                   type="button"
                   disabled={quantity <= 1}
@@ -234,7 +234,7 @@ function ProductDetailPage() {
 
               <button
                 type="button"
-                className="sg-btn-primary"
+                className="og-btn-primary"
                 style={{ flex: 1, minWidth: "170px" }}
                 onClick={() => handleAddToCart(false)}
               >
@@ -257,13 +257,13 @@ function ProductDetailPage() {
 
       {related.length > 0 && (
         <section className="mt-5">
-          <div className="sg-section-header">
+          <div className="og-section-header">
             <div>
               <h2>You Might Also Like</h2>
               <p>Complementary gear from our catalog</p>
             </div>
           </div>
-          <div className="sg-product-grid">
+          <div className="og-product-grid">
             {related.map((item) => (
               <ProductCard key={item.id} product={item} />
             ))}

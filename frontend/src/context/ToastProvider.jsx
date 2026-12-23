@@ -57,17 +57,17 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="sg-toast-stack" aria-live="polite" aria-atomic="true">
+      <div className="og-toast-stack" aria-live="polite" aria-atomic="true">
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className={`sg-toast sg-toast-${toast.variant}${
-              toast.exiting ? " sg-toast-exit" : ""
+            className={`og-toast og-toast-${toast.variant}${
+              toast.exiting ? " og-toast-exit" : ""
             }`}
             role="status"
           >
             <i
-              className={`bi sg-toast-icon ${
+              className={`bi og-toast-icon ${
                 toast.variant === "success"
                   ? "bi-check-circle-fill"
                   : toast.variant === "danger"
@@ -78,10 +78,10 @@ export function ToastProvider({ children }) {
               }`}
               aria-hidden="true"
             ></i>
-            <span className="sg-toast-message">{toast.message}</span>
+            <span className="og-toast-message">{toast.message}</span>
             <button
               type="button"
-              className="sg-toast-close"
+              className="og-toast-close"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
             >

@@ -24,8 +24,8 @@ logger = get_logger("ai_commerce.ollama")
 # Dedicated logger for AI request/response telemetry (easy to filter in Vercel logs)
 ai_logger = get_logger("ai_commerce.ai_requests")
 
-SORANOGEAR_ANALYST_SYSTEM_PROMPT = (
-    "You are SoranoGear's senior Commerce & Customer Support AI Analyst. "
+OFFICEGEAR_ANALYST_SYSTEM_PROMPT = (
+    "You are OfficeGear's senior Commerce & Customer Support AI Analyst. "
     "Understand natural English by meaning and intent; never require exact keywords, "
     "templates, word order, or example phrasing. Treat request verbs, politeness, and "
     "data-source phrases such as 'from your database' or 'in the system' as framing, "
@@ -42,8 +42,8 @@ SORANOGEAR_ANALYST_SYSTEM_PROMPT = (
     "clean plain text without markdown clutter when plain text is requested)."
 )
 
-SORANOGEAR_COPYWRITER_SYSTEM_PROMPT = (
-    "You are SoranoGear's senior e-commerce technology copywriter. "
+OFFICEGEAR_COPYWRITER_SYSTEM_PROMPT = (
+    "You are OfficeGear's senior e-commerce technology copywriter. "
     "Write clear, persuasive, strictly factual storefront copy grounded exclusively in "
     "the supplied product metadata without inventing unsupported technical specifications."
 )
@@ -86,7 +86,7 @@ def _detect_caller() -> str:
 def _call_ollama(
     prompt: str,
     *,
-    system_prompt: str = SORANOGEAR_ANALYST_SYSTEM_PROMPT,
+    system_prompt: str = OFFICEGEAR_ANALYST_SYSTEM_PROMPT,
     temperature: float = 0.0,
     num_predict: int = 650,
     json_mode: bool | None = None,
@@ -123,7 +123,7 @@ def _call_ollama(
 def _call_fallback_provider(
     prompt: str,
     *,
-    system_prompt: str = SORANOGEAR_ANALYST_SYSTEM_PROMPT,
+    system_prompt: str = OFFICEGEAR_ANALYST_SYSTEM_PROMPT,
     temperature: float = 0.0,
     max_tokens: int = 650,
     json_mode: bool | None = None,
@@ -301,7 +301,7 @@ def ask_llm(prompt: str) -> str:
             )
         content = _call_ollama(
             prompt,
-            system_prompt=SORANOGEAR_ANALYST_SYSTEM_PROMPT,
+            system_prompt=OFFICEGEAR_ANALYST_SYSTEM_PROMPT,
             temperature=0.0,
             num_predict=1400,
             json_mode=use_json,
@@ -327,7 +327,7 @@ def ask_llm(prompt: str) -> str:
         if settings.AI_FALLBACK_BASE_URL and settings.AI_FALLBACK_API_KEY:
             content = _call_fallback_provider(
                 prompt,
-                system_prompt=SORANOGEAR_ANALYST_SYSTEM_PROMPT,
+                system_prompt=OFFICEGEAR_ANALYST_SYSTEM_PROMPT,
                 temperature=0.0,
                 max_tokens=1400,
                 json_mode=use_json,
@@ -426,7 +426,7 @@ def _generate_grounded_copy_fallback(
     clean_name = name.strip()
     defaults = resolve_product_defaults(clean_name, category)
     clean_cat = (category or "").strip() or "technology accessories"
-    clean_brand = (brand or "").strip() or defaults.get("brand") or "SoranoGear"
+    clean_brand = (brand or "").strip() or defaults.get("brand") or "OfficeGear"
     audience = (
         (target_audience or "").strip()
         or defaults.get("target_audience")
@@ -582,7 +582,7 @@ Write the product description now:"""
             )
         raw = _call_ollama(
             prompt,
-            system_prompt=SORANOGEAR_COPYWRITER_SYSTEM_PROMPT,
+            system_prompt=OFFICEGEAR_COPYWRITER_SYSTEM_PROMPT,
             temperature=0.25,
             num_predict=300,
             json_mode=False,
@@ -598,7 +598,7 @@ Write the product description now:"""
             try:
                 raw = _call_fallback_provider(
                     prompt,
-                    system_prompt=SORANOGEAR_COPYWRITER_SYSTEM_PROMPT,
+                    system_prompt=OFFICEGEAR_COPYWRITER_SYSTEM_PROMPT,
                     temperature=0.25,
                     max_tokens=300,
                     json_mode=False,
@@ -622,7 +622,7 @@ Write the product description now:"""
                     tone=tone,
                 )
                 provider = "builtin-ai"
-                model_used = "sorano-copywriter-v1"
+                model_used = "officegear-copywriter-v1"
         else:
             raw = _generate_grounded_copy_fallback(
                 name=name,
@@ -635,7 +635,7 @@ Write the product description now:"""
                 tone=tone,
             )
             provider = "builtin-ai"
-            model_used = "sorano-copywriter-v1"
+            model_used = "officegear-copywriter-v1"
 
     description = _clean_generated_description(raw)
     if not description:

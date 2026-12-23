@@ -20,7 +20,7 @@ import OrdersTab from "../components/OrdersTab";
 import CustomersTab from "../components/CustomersTab";
 import DashboardTab from "../components/DashboardTab";
 import { createTicket, getTickets } from "../services/ticketService";
-import soranoLogo from "../assets/sorano-logo.png";
+import officeGearLogo from "../assets/officegear-logo.png";
 import "./CopilotPage.css";
 
 const ASSISTANT_FEATURES = [
@@ -590,8 +590,8 @@ function CopilotPage({ onLogout }) {
       <header className="workspace-header">
         <img
           className="workspace-company-logo"
-          src={soranoLogo}
-          alt="SoranoTech"
+          src={officeGearLogo}
+          alt="OfficeGear"
         />
         <div className="workspace-brand">
           <div className="workspace-logo" aria-hidden="true">

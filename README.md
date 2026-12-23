@@ -1,10 +1,10 @@
-# SoranoGear AI Commerce & Support Platform
+# OfficeGear AI Commerce & Support Platform
 
 Full-stack AI-assisted electronics commerce storefront, customer support workspace, and admin operations suite powered by **FastAPI**, **React + Vite**, **Neon Serverless PostgreSQL**, and **Groq Cloud LLM** (with optional local Ollama support).
 
 ## Highlights
 
-- **Public & Authenticated Storefront (`/`)** — Curated SoranoGear hardware catalog, persistent shopping cart, mock-payment checkout, order confirmation & status tracking, and AI shopping assistant.
+- **Public & Authenticated Storefront (`/`)** — Curated OfficeGear hardware catalog, persistent shopping cart, mock-payment checkout, order confirmation & status tracking, and AI shopping assistant.
 - **Support Executive Workspace (`/support`)** — Customer ticket triage, threaded conversations, status/priority management, and AI-assisted reply drafting.
 - **Admin Operations Suite (`/admin`)** — Revenue & fulfillment analytics, product inventory CRUD + studio image uploads, order lifecycle fulfillment, and customer directory management.
 - **Neon Serverless PostgreSQL Ready** — Configured with `psycopg` v3, automatic TLS (`sslmode=require` on `*.neon.tech`), `NullPool` + `prepare_threshold=None` for PgBouncer pooled serverless connections, and `DATABASE_URL_UNPOOLED` support for direct Alembic schema migrations.
