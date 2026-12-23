@@ -28,7 +28,7 @@ function RequireExecutive({ children }) {
   if (!isSupportExecutive) {
     return (
       <div
-        className="sorano-admin d-flex align-items-center justify-content-center p-4"
+        className="officegear-admin d-flex align-items-center justify-content-center p-4"
         style={{ display: "flex" }}
       >
         <div

@@ -4,7 +4,7 @@ export default async function hello() {
   );
 
   return Response.json({
-    service: "SoranoGear AI Commerce — Neon Edge Health",
+    service: "OfficeGear AI Commerce — Neon Edge Health",
     project: "super-boat-75697294",
     branch: "production",
     databaseConfigured,

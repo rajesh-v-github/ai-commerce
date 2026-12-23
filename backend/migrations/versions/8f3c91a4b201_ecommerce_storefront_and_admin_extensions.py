@@ -178,7 +178,7 @@ def upgrade() -> None:
                 candidate_sku = proposed
                 used_skus.add(proposed)
             else:
-                fallback_sku = f"SG-PRD-{row.id:04d}"
+                fallback_sku = f"OG-PRD-{row.id:04d}"
                 candidate_sku = fallback_sku
                 used_skus.add(fallback_sku)
 

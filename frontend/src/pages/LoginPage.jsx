@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { login } from "../services/authService";
 import { persistAuthTokenAndRole } from "../services/authStorage";
-import soranoLogo from "../assets/sorano-logo.png";
+import officeGearLogo from "../assets/officegear-logo.png";
 import "./LoginPage.css";
 
 function LoginPage({ onLogin, sessionExpired = false }) {
@@ -34,7 +34,7 @@ function LoginPage({ onLogin, sessionExpired = false }) {
 
   return (
     <div className="login-workspace">
-      <img className="login-company-logo" src={soranoLogo} alt="SoranoTech" />
+      <img className="login-company-logo" src={officeGearLogo} alt="OfficeGear" />
       <main className="login-main">
         <section className="login-card">
           <div className="login-brand">

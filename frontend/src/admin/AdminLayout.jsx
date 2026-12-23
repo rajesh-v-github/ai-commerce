@@ -93,14 +93,14 @@ function AdminLayout() {
   };
 
   return (
-    <div className="sorano-admin">
+    <div className="officegear-admin">
       <aside className="adm-sidebar">
         <Link to="/admin" className="adm-brand">
           <span className="adm-brand-icon">
             <i className="bi bi-speedometer2"></i>
           </span>
           <div>
-            <div className="fw-bold lh-sm">SoranoGear Admin</div>
+            <div className="fw-bold lh-sm">OfficeGear Admin</div>
             <div style={{ fontSize: "11px", color: "#94a3b8" }}>
               Executive Command Center
             </div>

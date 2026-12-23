@@ -2,7 +2,7 @@
 
 ## Summary
 
-Today's release transforms the platform into **SoranoGear** *(powered by SoranoTech)* — an integrated commerce, executive operations, and AI customer support suite sharing a single FastAPI backend, authentication layer, and SQLite/PostgreSQL schema:
+Today's release transforms the platform into **OfficeGear** — an integrated commerce, executive operations, and AI customer support suite sharing a single FastAPI backend, authentication layer, and SQLite/PostgreSQL schema:
 
 1. **Customer-Facing Storefront Web App (`/`)** for public guests, registered customers, and support executives.
 2. **Executive-Only Admin Command Center (`/admin`)** with real-time KPIs, inventory watchlists, auto-serialized SKUs, multi-tone AI product copywriting, order fulfillment workflows, and Customer 360° CRM.
@@ -14,7 +14,7 @@ No database files, `.env` secrets, or credentials are committed to the repositor
 
 ## What Changed
 
-### 1. SoranoGear Customer Storefront Web App (`/`)
+### 1. OfficeGear Customer Storefront Web App (`/`)
 
 - **Unified Storefront Experience (`frontend/src/storefront/`, `backend/app/api/store.py`):**
   - Built responsive catalog browsing across 10 electronics & hardware categories (`Audio`, `Accessories`, `Cameras`, `Displays`, `Gaming`, `Laptops`, `Networking`, `Peripherals`, `Storage`, `Wearables`) with keyword search, brand/price/stock filters, and sorting.
@@ -37,10 +37,10 @@ No database files, `.env` secrets, or credentials are committed to the repositor
   - Added contextual hover tooltip on the sidebar **Orders** badge clarifying active open pipeline orders (`PROCESSING`, `CONFIRMED`, `SHIPPED`) vs. total historical orders.
 - **Product & Inventory Management with Auto-Serialized SKUs (`AdminProductsSection.jsx`, `product_service.py`):**
   - Built full Product CRUD, inline stock/threshold adjustment (`PATCH /api/admin/products/{id}/inventory`), validated image file uploads (`.jpg`, `.jpeg`, `.png`, `.webp`, `.svg`), and order-safe soft deactivation when deleting products referenced in historical orders.
-  - Standardized SKUs on `SG-<CAT>-<NNN>` (e.g., `SG-AUD-001` through `SG-MON-015`, next `016+`), auto-generated dynamically from Category/Product Name and the last global product serial number, with a non-editable SKU field in Add/Edit Product modals.
+  - Standardized SKUs on `OG-<CAT>-<NNN>` (e.g., `OG-AUD-001` through `OG-MON-015`, next `016+`), auto-generated dynamically from Category/Product Name and the last global product serial number, with a non-editable SKU field in Add/Edit Product modals.
 - **Multi-Tone AI Product Copywriter (`ollama_service.py`, `AdminProductsSection.jsx`):**
   - Added **"Generate Description with AI"** supporting 4 distinct tones (`Balanced`, `Concise`, `Premium`, `Technical`).
-  - Uses local Ollama (`llama3.2:1b`) when running, optional OpenAI-compatible HTTP fallback when configured, and a built-in grounded copywriter fallback (`sorano-copywriter-v1`) when Ollama is offline—producing distinct, attribute-grounded copy across regenerations without fabricating unsupported specs.
+  - Uses local Ollama (`llama3.2:1b`) when running, optional OpenAI-compatible HTTP fallback when configured, and a built-in grounded copywriter fallback (`officegear-copywriter-v1`) when Ollama is offline—producing distinct, attribute-grounded copy across regenerations without fabricating unsupported specs.
 - **Live Order Fulfillment & Customer 360° CRM (`AdminOrdersSection.jsx`, `AdminCustomersSection.jsx`):**
   - Added 10-second live incoming order polling, status/payment updates (`PROCESSING`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED`), automatic stock restoration on order cancellation, `OrderStatusHistory` audit trails, and Customer 360° profiles combining orders, tickets, and lifetime spend.
 

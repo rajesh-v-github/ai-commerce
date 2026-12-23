@@ -1,4 +1,4 @@
-#root:has(.sorano-admin) {
+#root:has(.officegear-admin) {
   width: 100%;
   max-width: none;
   margin: 0;
@@ -6,7 +6,7 @@
   min-height: 100vh;
 }
 
-.sorano-admin {
+.officegear-admin {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -224,7 +224,7 @@
 }
 
 @media (max-width: 992px) {
-  .sorano-admin {
+  .officegear-admin {
     grid-template-columns: 1fr;
   }
 

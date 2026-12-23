@@ -47,7 +47,7 @@ function StoreAuthPage({ initialMode = "login" }) {
           password,
         });
         showToast(
-          `Account created! Welcome to SoranoGear, ${result.profile?.full_name}.`,
+          `Account created! Welcome to OfficeGear, ${result.profile?.full_name}.`,
           "success",
         );
         navigate(redirectTo || "/", { replace: true });
@@ -67,15 +67,15 @@ function StoreAuthPage({ initialMode = "login" }) {
   };
 
   return (
-    <div className="sg-container py-5">
-      <div className="sg-panel mx-auto" style={{ maxWidth: "460px" }}>
+    <div className="og-container py-5">
+      <div className="og-panel mx-auto" style={{ maxWidth: "460px" }}>
         <div className="text-center mb-4">
-          <span className="sg-brand-mark mx-auto mb-2" aria-hidden="true">
+          <span className="og-brand-mark mx-auto mb-2" aria-hidden="true">
             <i className="bi bi-cpu"></i>
           </span>
           <h1 className="fs-4 fw-bold">
             {mode === "login"
-              ? "Sign in to SoranoGear"
+              ? "Sign in to OfficeGear"
               : "Create Customer Account"}
           </h1>
           <p className="text-muted small mt-1">
@@ -206,7 +206,7 @@ function StoreAuthPage({ initialMode = "login" }) {
 
           <button
             type="submit"
-            className="sg-btn-primary w-100 mt-1"
+            className="og-btn-primary w-100 mt-1"
             disabled={submitting}
           >
             {submitting
@@ -219,7 +219,7 @@ function StoreAuthPage({ initialMode = "login" }) {
 
         <div className="text-center mt-3 pt-3 border-top small text-muted">
           <Link to="/" className="text-decoration-none">
-            ← Return to SoranoGear Storefront
+            ← Return to OfficeGear Storefront
           </Link>
         </div>
       </div>

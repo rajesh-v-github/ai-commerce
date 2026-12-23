@@ -6,7 +6,7 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import soranoLogo from "../assets/sorano-logo.png";
+import officeGearLogo from "../assets/officegear-logo.png";
 import { useAuth } from "../context/authContextObject";
 import { useCart } from "../context/cartContextObject";
 import { useToast } from "../context/toastContextObject";
@@ -77,12 +77,12 @@ function StorefrontLayout({ children }) {
   };
 
   return (
-    <div className="sorano-storefront">
+    <div className="officegear-storefront">
       {isExecutive && (
-        <div className="sg-exec-ribbon">
-          <div className="sg-container sg-exec-ribbon-inner">
+        <div className="og-exec-ribbon">
+          <div className="og-container og-exec-ribbon-inner">
             <div>
-              <span className="sg-exec-badge">
+              <span className="og-exec-badge">
                 <i className="bi bi-shield-lock-fill" aria-hidden="true"></i>
                 EXECUTIVE SESSION
               </span>{" "}
@@ -90,12 +90,12 @@ function StorefrontLayout({ children }) {
                 Signed in as <strong>{user?.username || "Executive"}</strong>
               </span>
             </div>
-            <div className="sg-exec-links">
-              <Link to="/admin" className="sg-exec-link">
+            <div className="og-exec-links">
+              <Link to="/admin" className="og-exec-link">
                 <i className="bi bi-speedometer2" aria-hidden="true"></i>
                 Admin Dashboard (/admin)
               </Link>
-              <Link to="/support" className="sg-exec-link">
+              <Link to="/support" className="og-exec-link">
                 <i className="bi bi-headset" aria-hidden="true"></i>
                 CS AI Workspace
               </Link>
@@ -104,29 +104,29 @@ function StorefrontLayout({ children }) {
         </div>
       )}
 
-      <div className="sg-promo-bar">
-        <div className="sg-container">
+      <div className="og-promo-bar">
+        <div className="og-container">
           <i className="bi bi-truck me-2" aria-hidden="true"></i>
-          Free Express Delivery across India on orders of ₹1,999+ • Official SoranoTech Hardware Storefront
+          Free Express Delivery across India on orders of ₹1,999+ • Official OfficeGear Hardware Storefront
         </div>
       </div>
 
-      <header className="sg-header">
-        <div className="sg-container">
-          <div className="sg-header-main">
-            <Link to="/" className="sg-brand">
-              <span className="sg-brand-mark" aria-hidden="true">
+      <header className="og-header">
+        <div className="og-container">
+          <div className="og-header-main">
+            <Link to="/" className="og-brand">
+              <span className="og-brand-mark" aria-hidden="true">
                 <i className="bi bi-cpu"></i>
               </span>
-              <span className="sg-brand-text">
-                <strong>SoranoGear</strong>
-                <small>by SoranoTech</small>
+              <span className="og-brand-text">
+                <strong>OfficeGear</strong>
+                <small>elevate your workspace</small>
               </span>
             </Link>
 
-            <form className="sg-header-search" onSubmit={handleSearchSubmit}>
+            <form className="og-header-search" onSubmit={handleSearchSubmit}>
               <i
-                className="bi bi-search sg-search-icon"
+                className="bi bi-search og-search-icon"
                 aria-hidden="true"
               ></i>
               <input
@@ -138,10 +138,10 @@ function StorefrontLayout({ children }) {
               />
             </form>
 
-            <div className="sg-header-actions">
+            <div className="og-header-actions">
               {isAuthenticated ? (
                 <>
-                  <Link to="/my-orders" className="sg-nav-btn">
+                  <Link to="/my-orders" className="og-nav-btn">
                     <i className="bi bi-box-seam" aria-hidden="true"></i>
                     <span className="d-none d-md-inline">
                       {user?.full_name || "Account"}
@@ -149,7 +149,7 @@ function StorefrontLayout({ children }) {
                   </Link>
                   <button
                     type="button"
-                    className="sg-nav-btn"
+                    className="og-nav-btn"
                     onClick={handleLogout}
                     title="Sign out"
                   >
@@ -158,7 +158,7 @@ function StorefrontLayout({ children }) {
                   </button>
                 </>
               ) : (
-                <Link to="/login" className="sg-nav-btn">
+                <Link to="/login" className="og-nav-btn">
                   <i className="bi bi-person" aria-hidden="true"></i>
                   <span>Sign In</span>
                 </Link>
@@ -166,18 +166,18 @@ function StorefrontLayout({ children }) {
 
               <button
                 type="button"
-                className="sg-nav-btn sg-cart-trigger"
+                className="og-nav-btn og-cart-trigger"
                 onClick={() => setDrawerOpen(true)}
                 aria-label={`Shopping cart with ${itemCount} items`}
               >
                 <i className="bi bi-bag" aria-hidden="true"></i>
                 <span className="d-none d-sm-inline">Cart</span>
-                <span className="sg-cart-badge">{itemCount}</span>
+                <span className="og-cart-badge">{itemCount}</span>
               </button>
             </div>
           </div>
 
-          <nav className="sg-category-strip" aria-label="Product categories">
+          <nav className="og-category-strip" aria-label="Product categories">
             {NAV_CATEGORIES.map((cat) => {
               const targetUrl = cat.value
                 ? `/?category=${encodeURIComponent(cat.value)}`
@@ -186,7 +186,7 @@ function StorefrontLayout({ children }) {
                 <Link
                   key={cat.label}
                   to={targetUrl}
-                  className={`sg-cat-pill text-decoration-none ${
+                  className={`og-cat-pill text-decoration-none ${
                     activeCategory === cat.value ? "active" : ""
                   }`}
                 >
@@ -203,7 +203,7 @@ function StorefrontLayout({ children }) {
       {/* Slide-over Mini Cart Drawer */}
       {drawerOpen && (
         <div
-          className="sg-drawer-backdrop"
+          className="og-drawer-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setDrawerOpen(false);
@@ -211,12 +211,12 @@ function StorefrontLayout({ children }) {
           }}
         >
           <aside
-            className="sg-drawer"
+            className="og-drawer"
             role="dialog"
             aria-modal="true"
             aria-label="Shopping Cart"
           >
-            <div className="sg-drawer-header">
+            <div className="og-drawer-header">
               <div>
                 <h3 style={{ fontSize: "18px", fontWeight: 800 }}>
                   Your Cart ({itemCount})
@@ -243,7 +243,7 @@ function StorefrontLayout({ children }) {
               </button>
             </div>
 
-            <div className="sg-drawer-body">
+            <div className="og-drawer-body">
               {warnings.map((w, idx) => (
                 <div key={idx} className="alert alert-warning py-2 small">
                   {w}
@@ -263,7 +263,7 @@ function StorefrontLayout({ children }) {
                   </p>
                   <button
                     type="button"
-                    className="sg-btn-primary"
+                    className="og-btn-primary"
                     onClick={() => {
                       setDrawerOpen(false);
                       navigate("/");
@@ -274,7 +274,7 @@ function StorefrontLayout({ children }) {
                 </div>
               ) : (
                 lines.map((line) => (
-                  <div key={line.product_id} className="sg-cart-line">
+                  <div key={line.product_id} className="og-cart-line">
                     <img
                       src={line.product?.image_url}
                       alt={line.product?.name}
@@ -292,7 +292,7 @@ function StorefrontLayout({ children }) {
                         {formatINR(line.unit_price)} each
                       </div>
                       <div className="d-flex align-items-center justify-content-between">
-                        <div className="sg-qty-stepper">
+                        <div className="og-qty-stepper">
                           <button
                             type="button"
                             onClick={() =>
@@ -333,7 +333,7 @@ function StorefrontLayout({ children }) {
             </div>
 
             {lines.length > 0 && (
-              <div className="sg-drawer-footer">
+              <div className="og-drawer-footer">
                 <div className="d-flex justify-content-between small text-muted mb-1">
                   <span>Subtotal</span>
                   <span>{formatINR(subtotal)}</span>
@@ -349,7 +349,7 @@ function StorefrontLayout({ children }) {
                 <div className="d-grid gap-2">
                   <button
                     type="button"
-                    className="sg-btn-primary w-100"
+                    className="og-btn-primary w-100"
                     onClick={() => {
                       setDrawerOpen(false);
                       navigate("/checkout");
@@ -372,29 +372,29 @@ function StorefrontLayout({ children }) {
         </div>
       )}
 
-      <footer className="sg-footer">
-        <div className="sg-container">
-          <div className="sg-footer-grid">
+      <footer className="og-footer">
+        <div className="og-container">
+          <div className="og-footer-grid">
             <div>
               <div className="d-flex align-items-center gap-2 mb-3">
-                <span className="sg-brand-mark" aria-hidden="true">
+                <span className="og-brand-mark" aria-hidden="true">
                   <i className="bi bi-cpu"></i>
                 </span>
                 <div>
-                  <strong className="text-white fs-5 d-block">SoranoGear</strong>
+                  <strong className="text-white fs-5 d-block">OfficeGear</strong>
                   <small className="text-secondary">
-                    A SoranoTech Commerce Experience
+                    An OfficeGear Commerce Experience
                   </small>
                 </div>
               </div>
               <p className="small text-secondary mb-3">
                 Curated laptops, studio-grade personal audio, mechanical gaming
-                gear, and workspace peripherals backed by AI-powered SoranoTech
+                gear, and workspace peripherals backed by AI-powered OfficeGear
                 customer support.
               </p>
               <img
-                src={soranoLogo}
-                alt="SoranoTech"
+                src={officeGearLogo}
+                alt="OfficeGear"
                 style={{
                   height: "34px",
                   filter: "invert(1) brightness(1.8)",
@@ -467,7 +467,7 @@ function StorefrontLayout({ children }) {
 
           <div className="d-flex flex-wrap justify-content-between align-items-center pt-3 small text-secondary">
             <span>
-              © {new Date().getFullYear()} SoranoGear • Powered by SoranoTech.
+              © {new Date().getFullYear()} OfficeGear • Elevate your workspace.
             </span>
             <span>INR (₹) Pricing • Real-Time Inventory Sync</span>
           </div>

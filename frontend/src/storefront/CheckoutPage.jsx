@@ -29,9 +29,9 @@ const PAYMENT_OPTIONS = [
 
 function makeIdempotencyKey() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
-    return `sg-chk-${crypto.randomUUID()}`;
+    return `og-chk-${crypto.randomUUID()}`;
   }
-  return `sg-chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `og-chk-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function CheckoutPage() {
@@ -98,8 +98,8 @@ function CheckoutPage() {
 
   if (lines.length === 0) {
     return (
-      <div className="sg-container py-5">
-        <div className="sg-panel text-center py-5">
+      <div className="og-container py-5">
+        <div className="og-panel text-center py-5">
           <i
             className="bi bi-bag text-muted"
             style={{ fontSize: "42px" }}
@@ -108,7 +108,7 @@ function CheckoutPage() {
           <p className="text-muted mt-1 mb-3">
             Add products to your cart before proceeding to checkout.
           </p>
-          <Link to="/" className="sg-btn-primary">
+          <Link to="/" className="og-btn-primary">
             Return to Storefront
           </Link>
         </div>
@@ -202,7 +202,7 @@ function CheckoutPage() {
   };
 
   return (
-    <div className="sg-container py-4">
+    <div className="og-container py-4">
       <div className="mb-3">
         <Link to="/cart" className="text-decoration-none small fw-semibold">
           <i className="bi bi-arrow-left me-1"></i>
@@ -215,7 +215,7 @@ function CheckoutPage() {
         <div className="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
           <span className="small">
             <i className="bi bi-person-check me-2 text-primary"></i>
-            Already have a SoranoGear account? Sign in to track orders in one
+            Already have a OfficeGear account? Sign in to track orders in one
             place.
           </span>
           <Link
@@ -240,10 +240,10 @@ function CheckoutPage() {
         </div>
       ))}
 
-      <form onSubmit={handleSubmitOrder} className="sg-two-col-layout">
+      <form onSubmit={handleSubmitOrder} className="og-two-col-layout">
         <div className="d-grid gap-4">
           {/* 1. Customer Information */}
-          <section className="sg-panel">
+          <section className="og-panel">
             <h2 className="fs-5 fw-bold mb-3">
               1. Customer Contact Information
             </h2>
@@ -294,7 +294,7 @@ function CheckoutPage() {
           </section>
 
           {/* 2. Shipping & Billing */}
-          <section className="sg-panel">
+          <section className="og-panel">
             <h2 className="fs-5 fw-bold mb-3">2. Shipping &amp; Billing Address</h2>
             <div className="row g-3">
               <div className="col-12">
@@ -461,11 +461,11 @@ function CheckoutPage() {
           </section>
 
           {/* 3. POC Mock Payment Method */}
-          <section className="sg-panel">
+          <section className="og-panel">
             <h2 className="fs-5 fw-bold mb-2">
               3. Payment Method (POC Simulation)
             </h2>
-            <div className="sg-poc-banner mb-3">
+            <div className="og-poc-banner mb-3">
               <i className="bi bi-info-circle-fill mt-1"></i>
               <div>
                 <strong>Safe POC Payment Mode:</strong> This checkout simulates
@@ -479,7 +479,7 @@ function CheckoutPage() {
               {PAYMENT_OPTIONS.map((opt) => (
                 <label
                   key={opt.id}
-                  className={`sg-payment-option ${
+                  className={`og-payment-option ${
                     paymentMethod === opt.id ? "selected" : ""
                   }`}
                 >
@@ -519,7 +519,7 @@ function CheckoutPage() {
         </div>
 
         {/* Order Review & Place Order Sidebar */}
-        <aside className="sg-panel" style={{ position: "sticky", top: "96px" }}>
+        <aside className="og-panel" style={{ position: "sticky", top: "96px" }}>
           <h2 className="fs-5 fw-bold mb-3">Order Review ({itemCount})</h2>
 
           <div className="d-grid gap-2 mb-3" style={{ maxHeight: "280px", overflowY: "auto" }}>
@@ -582,7 +582,7 @@ function CheckoutPage() {
 
           <button
             type="submit"
-            className="sg-btn-primary w-100"
+            className="og-btn-primary w-100"
             disabled={submitting || lines.some((l) => l.quantity <= 0)}
           >
             {submitting ? (

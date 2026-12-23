@@ -8,7 +8,7 @@ import {
 import { useAuth } from "./authContextObject";
 import { CartContext } from "./cartContextObject";
 
-const CART_STORAGE_KEY = "soranogear_cart_v1";
+const CART_STORAGE_KEY = "officegear_cart_v1";
 
 function loadStoredCart() {
   try {

@@ -55,7 +55,7 @@ function OrderConfirmationPage() {
 
   if (loading) {
     return (
-      <div className="sg-container py-5 text-center">
+      <div className="og-container py-5 text-center">
         <div className="spinner-border text-primary" role="status"></div>
         <p className="text-muted mt-2">Loading your order receipt...</p>
       </div>
@@ -64,8 +64,8 @@ function OrderConfirmationPage() {
 
   if (error || !order) {
     return (
-      <div className="sg-container py-5">
-        <div className="sg-panel text-center py-5">
+      <div className="og-container py-5">
+        <div className="og-panel text-center py-5">
           <i
             className="bi bi-receipt text-muted"
             style={{ fontSize: "42px" }}
@@ -73,7 +73,7 @@ function OrderConfirmationPage() {
           <h1 className="fs-4 fw-bold mt-3">Order Receipt Protected</h1>
           <p className="text-muted mt-1 mb-3">{error}</p>
           <div className="d-flex justify-content-center gap-2">
-            <Link to="/login" className="sg-btn-primary">
+            <Link to="/login" className="og-btn-primary">
               Sign In
             </Link>
             <Link to="/" className="btn btn-outline-secondary">
@@ -86,8 +86,8 @@ function OrderConfirmationPage() {
   }
 
   return (
-    <div className="sg-container py-4 mb-5">
-      <div className="sg-panel mb-4 text-center py-4">
+    <div className="og-container py-4 mb-5">
+      <div className="og-panel mb-4 text-center py-4">
         <span
           className="d-inline-grid rounded-circle bg-success-subtle text-success mb-3"
           style={{ width: "64px", height: "64px", placeItems: "center", fontSize: "30px" }}
@@ -123,8 +123,8 @@ function OrderConfirmationPage() {
         </div>
       </div>
 
-      <div className="sg-two-col-layout" style={{ marginBottom: 0 }}>
-        <section className="sg-panel">
+      <div className="og-two-col-layout" style={{ marginBottom: 0 }}>
+        <section className="og-panel">
           <h2 className="fs-5 fw-bold mb-3">Purchased Items</h2>
           {order.items?.map((item, idx) => (
             <div
@@ -178,7 +178,7 @@ function OrderConfirmationPage() {
           </div>
         </section>
 
-        <aside className="sg-panel">
+        <aside className="og-panel">
           <h2 className="fs-5 fw-bold mb-3">Delivery &amp; Billing Summary</h2>
           <div className="mb-3">
             <div className="small text-muted fw-semibold text-uppercase">
@@ -205,7 +205,7 @@ function OrderConfirmationPage() {
 
           <div className="d-grid gap-2">
             {isAuthenticated && (
-              <Link to="/my-orders" className="sg-btn-primary w-100">
+              <Link to="/my-orders" className="og-btn-primary w-100">
                 <i className="bi bi-box-seam"></i>
                 View My Orders
               </Link>

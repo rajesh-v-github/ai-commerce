@@ -71,7 +71,7 @@ function formatAutoSku(category, name, serialNumber) {
     3,
     "0",
   );
-  return `SG-${code}-${serial}`;
+  return `OG-${code}-${serial}`;
 }
 
 function extractSkuSerial(sku, fallbackId) {
@@ -327,7 +327,7 @@ function AdminProductsSection() {
       const providerLabel =
         result.provider === "ollama"
           ? `Ollama (${result.model})`
-          : "SoranoGear AI Copywriter";
+          : "OfficeGear AI Copywriter";
       showToast(
         `AI draft generated via ${providerLabel}. Review and click Save Product Changes to persist.`,
         "info",
@@ -633,7 +633,7 @@ function AdminProductsSection() {
                       </div>
                     </td>
                     <td className="font-monospace small text-muted">
-                      {prod.sku || `SG-${prod.id}`}
+                      {prod.sku || `OG-${prod.id}`}
                     </td>
                     <td>
                       <span className="badge bg-light text-dark border">
