@@ -79,5 +79,5 @@ JWT_SECRET_KEY="test-secret-key" pytest -v
 
 | Role | Username | Password |
 | :--- | :--- | :--- |
-| Support / Admin Operations | `support1` | `Password123!` |
-| Storefront Customers | `customer1` … `customer10` | `Password123!` |
+| Support / Admin Operations | `xxxxx` | `xxxxxx` |
+| Storefront Customers | `customer1` … `customer10` | `xxxxxxx` |
