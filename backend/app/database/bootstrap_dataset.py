@@ -6,6 +6,7 @@ from sqlalchemy import inspect, or_, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.security import hash_password
 from app.database.db import Base, SessionLocal, engine
@@ -531,14 +532,32 @@ def provision_cloud_database(target_engine: Engine = engine) -> dict[str, int]:
 
     with Session(target_engine) as db:
         if db.query(User).count() == 0:
-            shared_hash = hash_password("Password123!")
+            customer_password = (
+                settings.DEMO_CUSTOMER_PASSWORD.get_secret_value()
+            )
+            support_password = settings.DEMO_SUPPORT_PASSWORD.get_secret_value()
+            if (
+                not customer_password.strip()
+                or not support_password.strip()
+            ):
+                raise RuntimeError(
+                    "DEMO_CUSTOMER_PASSWORD and DEMO_SUPPORT_PASSWORD must be set "
+                    "to create the initial demo users."
+                )
+            if customer_password == support_password:
+                raise RuntimeError(
+                    "DEMO_CUSTOMER_PASSWORD and DEMO_SUPPORT_PASSWORD must differ."
+                )
+
+            customer_password_hash = hash_password(customer_password)
+            support_password_hash = hash_password(support_password)
             for idx in range(1, 11):
                 db.add(
                     User(
                         username=f"customer{idx}",
                         full_name=f"Demo Customer {idx}",
                         email=f"customer{idx}@example.com",
-                        password_hash=shared_hash,
+                        password_hash=customer_password_hash,
                         role="customer",
                         is_active=True,
                     )
@@ -548,7 +567,7 @@ def provision_cloud_database(target_engine: Engine = engine) -> dict[str, int]:
                     username="support1",
                     full_name="OfficeGear Support Executive",
                     email="support1@officegear.example.com",
-                    password_hash=shared_hash,
+                    password_hash=support_password_hash,
                     role="support",
                     is_active=True,
                 )

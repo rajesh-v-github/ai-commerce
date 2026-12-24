@@ -1,6 +1,6 @@
 import os
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     DATABASE_URL_UNPOOLED: str = ""
     NEON_DATABASE_URL: str = ""
     POSTGRES_URL: str = ""
+    DEMO_CUSTOMER_PASSWORD: SecretStr = SecretStr("")
+    DEMO_SUPPORT_PASSWORD: SecretStr = SecretStr("")
     CORS_ORIGINS: str = (
         "http://localhost:5174,http://127.0.0.1:5174,"
         "http://localhost:5714,http://127.0.0.1:5714"

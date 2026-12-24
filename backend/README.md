@@ -12,6 +12,7 @@ FastAPI backend providing JWT authentication, role-based access control, storefr
 - **Idempotent Dataset Provisioning:**
   - Module: `python -m app.database.bootstrap_dataset`
   - SQL Script: `backend/sql/neon_cloud_migration.sql`
+  - The Python module requires distinct `DEMO_CUSTOMER_PASSWORD` and `DEMO_SUPPORT_PASSWORD` environment variables only when creating demo users in an empty database. The SQL file is a historical snapshot with pre-generated user hashes and does not use those variables.
   - Legacy SQLite-to-PostgreSQL migration utility: `python migrate_sqlite_to_postgres.py --source ./commerce.db --target "$DATABASE_URL"`
 
 ## AI Assistant Configuration (Groq Cloud + Ollama)

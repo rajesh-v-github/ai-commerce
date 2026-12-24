@@ -29,12 +29,12 @@ Full-stack AI-assisted electronics commerce storefront, customer support workspa
    Or copy the pooled connection string directly from the [Neon Console](https://console.neon.tech/app/projects/super-boat-75697294?branchId=production) (**Connect** button → toggle **Connection pooling** on).
 
 3. Provision schema + full initial dataset (accounts, 15 products, 30 orders with line items, and support tickets) using **any** of these methods:
-   - **Automatic on Vercel Cold Start:** Set `DATABASE_URL` in Vercel Project Settings → Environment Variables and redeploy (`api/index.py` runs `provision_cloud_database(engine)` idempotently).
-   - **Neon SQL Editor / `psql`:** Execute `backend/sql/neon_cloud_migration.sql` directly in the Neon Console SQL Editor.
+   - **Automatic on Vercel Cold Start:** Set `DATABASE_URL`, `JWT_SECRET_KEY`, `DEMO_CUSTOMER_PASSWORD`, and `DEMO_SUPPORT_PASSWORD` in Vercel Project Settings → Environment Variables, then redeploy. The demo password variables are needed only when the database has no users; use different values for customer and support accounts.
+   - **Neon SQL Editor / `psql`:** `backend/sql/neon_cloud_migration.sql` is a historical snapshot containing pre-generated demo-user password hashes. It does not read environment variables; use the Python bootstrap for a new deployment that should use your configured passwords.
    - **Python Bootstrap Module:**
      ```bash
      cd backend
-     DATABASE_URL="<your-neon-pooled-or-direct-url>" JWT_SECRET_KEY="dev-secret" python -m app.database.bootstrap_dataset
+     python -m app.database.bootstrap_dataset
      ```
 
 ---
@@ -50,7 +50,9 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 cp ../.env.example .env
-# Edit backend/.env with JWT_SECRET_KEY, Neon DATABASE_URL (or sqlite:///./commerce.db), and Groq AI_FALLBACK_* keys
+# Set JWT_SECRET_KEY, DATABASE_URL, and Groq AI_FALLBACK_* keys in backend/.env.
+# Before bootstrapping an empty database, also set distinct DEMO_CUSTOMER_PASSWORD
+# and DEMO_SUPPORT_PASSWORD values.
 
 alembic upgrade head
 python -m app.database.bootstrap_dataset
@@ -75,9 +77,6 @@ JWT_SECRET_KEY="test-secret-key" pytest -v
 
 ---
 
-## Demo Accounts (Provisioned by `bootstrap_dataset` / `neon_cloud_migration.sql`)
+## Demo Accounts
 
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| Support / Admin Operations | `xxxxx` | `xxxxxx` |
-| Storefront Customers | `customer1` … `customer10` | `xxxxxxx` |
+The Python bootstrap creates customer and support demo accounts only when the database has no users. Their passwords must be supplied through `DEMO_CUSTOMER_PASSWORD` and `DEMO_SUPPORT_PASSWORD`; the project does not publish demo passwords.

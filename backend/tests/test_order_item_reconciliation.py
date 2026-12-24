@@ -2,9 +2,11 @@ import random
 from decimal import Decimal
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.core.security import verify_password
 from app.database.bootstrap_dataset import (
     provision_cloud_database,
     reconcile_missing_order_items,
@@ -119,7 +121,19 @@ def test_reconcile_requires_product_catalog(isolated_database):
         reconcile_missing_order_items(isolated_database, random.Random(7))
 
 
-def test_provision_cloud_database_creates_complete_nonzero_dataset(tmp_path):
+def test_provision_cloud_database_creates_complete_nonzero_dataset(
+    tmp_path, monkeypatch
+):
+    customer_password = "test-customer-bootstrap-password"
+    support_password = "test-support-bootstrap-password"
+    monkeypatch.setattr(
+        "app.core.config.settings.DEMO_CUSTOMER_PASSWORD",
+        SecretStr(customer_password),
+    )
+    monkeypatch.setattr(
+        "app.core.config.settings.DEMO_SUPPORT_PASSWORD",
+        SecretStr(support_password),
+    )
     db_file = tmp_path / "provision_test.db"
     test_engine = create_engine(f"sqlite:///{db_file}")
     try:
@@ -137,5 +151,53 @@ def test_provision_cloud_database_creates_complete_nonzero_dataset(tmp_path):
             )
             assert zero_orders == 0
             assert db.query(Ticket).count() == summary["tickets"]
+
+            customer = db.query(User).filter_by(username="customer1").one()
+            support = db.query(User).filter_by(username="support1").one()
+            assert verify_password(customer_password, customer.password_hash)
+            assert verify_password(support_password, support.password_hash)
+            assert not verify_password(customer_password, support.password_hash)
+    finally:
+        test_engine.dispose()
+
+
+def test_provision_cloud_database_requires_demo_passwords_for_new_users(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.core.config.settings.DEMO_CUSTOMER_PASSWORD", SecretStr("")
+    )
+    monkeypatch.setattr(
+        "app.core.config.settings.DEMO_SUPPORT_PASSWORD", SecretStr("")
+    )
+    test_engine = create_engine(f"sqlite:///{tmp_path / 'missing_passwords.db'}")
+    try:
+        with pytest.raises(RuntimeError, match="DEMO_CUSTOMER_PASSWORD"):
+            provision_cloud_database(test_engine)
+
+        with Session(test_engine) as db:
+            assert db.query(User).count() == 0
+    finally:
+        test_engine.dispose()
+
+
+def test_provision_cloud_database_requires_distinct_demo_passwords(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.core.config.settings.DEMO_CUSTOMER_PASSWORD",
+        SecretStr("test-shared-bootstrap-password"),
+    )
+    monkeypatch.setattr(
+        "app.core.config.settings.DEMO_SUPPORT_PASSWORD",
+        SecretStr("test-shared-bootstrap-password"),
+    )
+    test_engine = create_engine(f"sqlite:///{tmp_path / 'shared_passwords.db'}")
+    try:
+        with pytest.raises(RuntimeError, match="must differ"):
+            provision_cloud_database(test_engine)
+
+        with Session(test_engine) as db:
+            assert db.query(User).count() == 0
     finally:
         test_engine.dispose()
